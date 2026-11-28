@@ -1,3 +1,4 @@
+import { ChessReviewMarks } from "./chessReview.ts";
 import * as Schema from "effect/Schema";
 
 import { SnapShotSource } from "./chatAttachment.ts";
@@ -218,9 +219,13 @@ export const BoardContextRecord = Schema.Struct({
   attachmentId: ContextAttachmentId,
   pgn: BoundedString(64_000),
   priorNotes: Schema.optionalKey(
-    Schema.Array(Schema.Struct({ ply: PositiveInt, text: Schema.String })).check(
-      Schema.isMaxLength(1024),
-    ),
+    Schema.Array(
+      Schema.Struct({
+        ply: PositiveInt,
+        text: Schema.String,
+        marks: Schema.optionalKey(ChessReviewMarks),
+      }),
+    ).check(Schema.isMaxLength(1024)),
   ),
 });
 export type BoardContextRecord = typeof BoardContextRecord.Type;

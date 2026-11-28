@@ -1,3 +1,4 @@
+import { ChessReviewMarks } from "@t3tools/contracts";
 import { Chess } from "chess.js";
 import * as Schema from "effect/Schema";
 
@@ -9,9 +10,12 @@ const gameState = Schema.Struct({
   review: Schema.optionalKey(
     Schema.Struct({
       reviewedGame: Schema.Boolean,
+      nodes: Schema.optionalKey(Schema.Int),
+      requestId: Schema.optionalKey(Schema.String),
       entries: Schema.Array(
         Schema.Struct({
           note: Schema.String,
+          marks: Schema.optionalKey(ChessReviewMarks),
           score: Schema.NullOr(
             Schema.Struct({ kind: Schema.Literals(["mate", "cp"]), score: Schema.Int }),
           ),
@@ -79,10 +83,15 @@ export function prepareBoardReview(
   root: string,
   line: readonly string[],
   saved: string | undefined,
+  nodes: number,
 ) {
   const game = new Chess(root);
+  game.setHeader("TempoRequestedNodes", String(nodes));
   const state: typeof gameState.Type | undefined = saved ? JSON.parse(saved) : undefined;
-  const entries = state?.root === root && state.review?.reviewedGame ? state.review.entries : [];
+  const entries =
+    state?.root === root && state.review?.reviewedGame && (state.review.nodes ?? 200) === nodes
+      ? state.review.entries
+      : [];
   let reviewedPlies = 0;
   while (
     reviewedPlies + 1 < entries.length &&
@@ -108,9 +117,15 @@ export function prepareBoardReview(
   }
   const priorNotes = entries
     .slice(1, reviewedPlies + 1)
-    .flatMap((entry, i) => (entry.note ? [{ ply: i + 1, text: entry.note }] : []));
+    .flatMap((entry, i) =>
+      entry.note
+        ? [{ ply: i + 1, text: entry.note, ...(entry.marks && { marks: entry.marks }) }]
+        : [],
+    );
   if (reviewedPlies === line.length) {
     game.removeHeader("TempoReviewedPlies");
+    game.removeHeader("TempoRequestedNodes");
+    game.setHeader("TempoAnalysisNodes", String(nodes));
     game.setHeader("TempoAnalysis", "Leela");
   }
   return { pgn: game.pgn(), reviewedPlies, priorNotes };

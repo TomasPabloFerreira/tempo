@@ -60,6 +60,7 @@ import {
   type DiscoveredLocalServerList,
   type EditorId,
   type FileManagerRevealKind,
+  ChessReviewMarks,
   type BoardContextRecord,
   type OrchestrationV2Command,
   type GitActionProgressEvent,
@@ -2235,6 +2236,7 @@ export const layerWsRpc = (
         [ORCHESTRATION_V2_WS_METHODS.reviewBoard]: Effect.fn("ws.orchestrationV2.reviewBoard")(
           function* (input: typeof OrchestrationV2RpcSchemas.reviewBoard.input.Type) {
             const board = yield* findBoardItem(input.threadId, input.attachmentId);
+            const nodes = input.nodes ?? 200;
             const key =
               "board-review:" +
               NodeCrypto.createHash("sha256")
@@ -2254,12 +2256,26 @@ export const layerWsRpc = (
             WHERE thread_id=${input.threadId} AND json_extract(payload_json,'$.userMessageId') LIKE ${key + "%"} ORDER BY ordinal DESC LIMIT 1`;
             const savedOutput = previous?.output;
             if (savedOutput) {
+              const [request] = yield* sql<{ pgn: string | null; priorNotes: string | null }>`
+                SELECT json_extract(payload_json, '$.context.records[0].pgn') AS pgn,
+                       json_extract(payload_json, '$.context.records[0].priorNotes') AS priorNotes
+                FROM orchestration_v2_projection_messages WHERE message_id = ${previous.messageId}
+              `;
               const result = yield* Effect.try(() => {
                 const output = JSON.parse(savedOutput);
                 const game = new Chess();
                 game.loadPgn(output.pgn);
                 const headers = game.getHeaders();
                 const moves = game.history();
+                const requestedNodes = Number(
+                  /^\[TempoRequestedNodes "(\d+)"\]$/m.exec(request?.pgn ?? "")?.[1] ?? 200,
+                );
+                const resultNodes = Number(headers.TempoAnalysisNodes ?? 200);
+                if (
+                  resultNodes !== requestedNodes ||
+                  (input.start && (input.rerun || resultNodes !== nodes))
+                )
+                  return null;
                 return headers.TempoAnalysis &&
                   (headers.FEN || DEFAULT_POSITION) === input.root &&
                   moves.length === input.line.length &&
@@ -2268,13 +2284,13 @@ export const layerWsRpc = (
                   : null;
               }).pipe(Effect.orElseSucceed(() => null));
               if (result && previous) {
-                const [request] = yield* sql<{ priorNotes: string | null }>`
-                  SELECT json_extract(payload_json, '$.context.records[0].priorNotes') AS priorNotes
-                  FROM orchestration_v2_projection_messages WHERE message_id = ${previous.messageId}
-                `;
-                return request?.priorNotes
-                  ? { ...result, notes: [...JSON.parse(request.priorNotes), ...result.notes] }
-                  : result;
+                return {
+                  ...result,
+                  requestId: previous.messageId,
+                  notes: request?.priorNotes
+                    ? [...JSON.parse(request.priorNotes), ...result.notes]
+                    : result.notes,
+                };
               }
             }
             const waiting =
@@ -2290,7 +2306,13 @@ export const layerWsRpc = (
                 AND item_id = ${board.itemId} AND server = 'tempo' AND tool = 'chess_board'
             `;
             const { pgn, reviewedPlies, priorNotes } = yield* Effect.try({
-              try: () => prepareBoardReview(input.root, input.line, savedBoard?.text),
+              try: () =>
+                prepareBoardReview(
+                  input.root,
+                  input.line,
+                  input.rerun ? undefined : savedBoard?.text,
+                  nodes,
+                ),
               catch: () => new Error("Invalid board game."),
             });
             if (reviewedPlies === input.line.length)
@@ -2324,12 +2346,15 @@ export const layerWsRpc = (
               text: formatComposerContextReference(reference),
               context: { version: 1, records: [reference] },
               outputSchema: {
-                description: `Determina el idioma de las notas a partir de la preferencia explícita del usuario o del idioma de sus mensajes recientes en este chat. Ignora los mensajes automáticos al elegirlo.${input.uiLocale ? ` Si el chat no permite determinarlo, usa el idioma de la interfaz (${input.uiLocale}).` : ""} Delega el PGN a un subagente con delegate_task. Comunícale el idioma elegido y los criterios del campo notes para que pase el PGN con sus cabeceras intactas a chess_analyze_game. Solo hacen falta notas para las medias jugadas que devuelve la herramienta, desde la ${reviewedPlies + 1} en adelante; usa sus índices ply originales. Devuelve annotatedPgn intacto en pgn y las notas por media jugada a partir de 1. Si falla el análisis, devuelve pgn y notes vacíos.`,
+                description: `Determina el idioma de las notas a partir de la preferencia explícita del usuario o del idioma de sus mensajes recientes en este chat. Ignora los mensajes automáticos al elegirlo.${input.uiLocale ? ` Si el chat no permite determinarlo, usa el idioma de la interfaz (${input.uiLocale}).` : ""} Delega el PGN a un subagente con delegate_task. Comunícale el idioma elegido y los criterios del campo notes para que pase el PGN con sus cabeceras intactas a chess_analyze_game y use ${nodes} nodos por posición. Solo hacen falta notas para las medias jugadas que devuelve la herramienta, desde la ${reviewedPlies + 1} en adelante; usa sus índices ply originales. Devuelve annotatedPgn intacto en pgn y las notas por media jugada a partir de 1. Si falla el análisis, devuelve pgn y notes vacíos.`,
                 type: "object",
                 additionalProperties: false,
                 required: ["pgn", "notes"],
                 properties: {
-                  pgn: { type: "string", maxLength: 150000 },
+                  pgn: {
+                    type: "string",
+                    maxLength: 150000,
+                  },
                   notes: {
                     description: gameReviewNoteGuidance,
                     type: "array",
@@ -2337,7 +2362,7 @@ export const layerWsRpc = (
                     items: {
                       type: "object",
                       additionalProperties: false,
-                      required: ["ply", "text"],
+                      required: ["ply", "text", "marks"],
                       properties: {
                         ply: {
                           type: "integer",
@@ -2345,6 +2370,9 @@ export const layerWsRpc = (
                           maximum: input.line.length,
                         },
                         text: { type: "string", maxLength: 1200 },
+                        marks: Schema.toJsonSchemaDocument(ChessReviewMarks, {
+                          onExcessProperty: "error",
+                        }).schema,
                       },
                     },
                   },
