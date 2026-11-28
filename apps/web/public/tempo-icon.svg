@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">Tempo</title>
+  <rect width="512" height="512" fill="#014736"/>
+  <path fill="#fff" d="M60 48H141V79H177V48H335V79H371V48H452V164H315V464H197V164H60Z"/>
+</svg>

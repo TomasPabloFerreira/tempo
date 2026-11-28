@@ -1,3 +1,4 @@
+import type { ChessReviewMarks } from "@t3tools/contracts";
 import type { ThreadId } from "@t3tools/contracts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -160,6 +161,13 @@ export type HtmlRenderPrepareError =
   | HtmlRenderViewportHeightError;
 
 export interface ChessBoardSource {
+  readonly notes?:
+    | ReadonlyArray<{
+        readonly ply: number;
+        readonly text: string;
+        readonly marks?: typeof ChessReviewMarks.Type;
+      }>
+    | undefined;
   readonly empty?: boolean | undefined;
   readonly pgn?: string | undefined;
 }

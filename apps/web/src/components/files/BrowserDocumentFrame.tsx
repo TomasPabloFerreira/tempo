@@ -1,5 +1,14 @@
+import { createPortal } from "react-dom";
+import {
+  BoardReplayOutlet,
+  BoardReplayPanel,
+  isReplayStep,
+  type ReplayStep,
+  type ReplayCommand,
+} from "../chat/BoardReplayPanel";
 import { useAtomValue } from "@effect/atom-react";
 import {
+  type OrchestrationV2RpcSchemas,
   type KeybindingCommand,
   type KeybindingShortcut,
   MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
@@ -31,6 +40,7 @@ import {
   lazy,
   type ReactNode,
   Suspense,
+  use,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -41,6 +51,7 @@ import { isElectron } from "~/env";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
 import type { PdfViewState } from "./PdfViewer";
 
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { useOpenLink } from "~/browser/useOpenLink";
 import { ExpandedImageDialog } from "~/components/chat/ExpandedImageDialog";
 import type { ExpandedImagePreview } from "~/components/chat/ExpandedImagePreview";
@@ -306,12 +317,32 @@ export function HtmlRenderDocument(props: {
   readonly className?: string;
   readonly threadRef?: ScopedThreadRef | undefined;
   readonly onContentHeight?: (height: number) => void;
+  readonly onBoardEvaluate?:
+    | ((
+        fen: string,
+        signal: AbortSignal,
+      ) => Promise<
+        typeof OrchestrationV2RpcSchemas.evaluateBoard.output.Type | "missing" | "unavailable"
+      >)
+    | undefined;
+  readonly boardReplay?: boolean;
+  readonly onBoardReview?:
+    | ((input: {
+        root: string;
+        line: string[];
+        start: boolean;
+        rerun: boolean;
+        nodes: number;
+      }) => Promise<typeof OrchestrationV2RpcSchemas.reviewBoard.output.Type>)
+    | undefined;
   readonly onBoardSave?: ((seed: string, visiblePly: number) => void) | undefined;
   /** Keeps the page's scrollIntoView calls from scrolling the host, for frames inline in the chat. */
   readonly containScroll?: boolean | undefined;
   /** Reports fullscreen changes so virtualized rows can stay mounted. */
   readonly onFullscreenChange?: ((fullscreen: boolean) => void) | undefined;
 }) {
+  const outlet = use(BoardReplayOutlet);
+  const [replay, setReplay] = useState<ReplayStep | null>(null);
   const theme = useHtmlRenderTheme();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [src] = useState(
@@ -410,7 +441,64 @@ export function HtmlRenderDocument(props: {
   // Links, keys and images require frame focus and recent reader activity: a page can take
   // focus by script, so this blocks opens on load, though not a page that waits for the
   // reader's next input.
+  const pendingEvaluation = useRef<AbortController | null>(null);
   const onFrameMessage = useEffectEvent((frame: HTMLIFrameElement, event: MessageEvent) => {
+    if (event.data?.type === "tempo:replay-step" && props.boardReplay) {
+      const step = event.data.step;
+      if (step === null || isReplayStep(step)) setReplay(step);
+      return;
+    }
+    if (event.data?.type === "tempo:board-review") {
+      const { root, line, start, key, rerun = false, nodes = 200 } = event.data;
+      if (
+        typeof root !== "string" ||
+        !Array.isArray(line) ||
+        line.length > 1024 ||
+        typeof rerun !== "boolean" ||
+        !Number.isInteger(nodes) ||
+        nodes < 100 ||
+        nodes > 1600 ||
+        typeof start !== "boolean"
+      )
+        return;
+      const reply = (result: unknown) =>
+        frame.contentWindow?.postMessage({ type: "tempo:board-review-result", key, result }, "*");
+      if (!props.onBoardReview) {
+        reply({ status: "disabled" });
+        return;
+      }
+      if (
+        start &&
+        (document.activeElement !== frame || navigator.userActivation?.isActive === false)
+      ) {
+        reply({ status: "failed" });
+        return;
+      }
+      void props
+        .onBoardReview({ root, line, start, rerun, nodes })
+        .then(reply, () => reply({ status: "failed" }));
+      return;
+    }
+    if (event.data?.type === "tempo:board-evaluate") {
+      pendingEvaluation.current?.abort();
+      const fen = event.data.fen;
+      if (typeof fen !== "string" || fen.length > 128) return;
+      if (!props.onBoardEvaluate) {
+        frame.contentWindow?.postMessage(
+          { type: "tempo:board-evaluation", fen, result: "unavailable" },
+          "*",
+        );
+        return;
+      }
+      const controller = new AbortController();
+      pendingEvaluation.current = controller;
+      const reply = (result: unknown) => {
+        if (!controller.signal.aborted)
+          frame.contentWindow?.postMessage({ type: "tempo:board-evaluation", fen, result }, "*");
+      };
+      void props.onBoardEvaluate(fen, controller.signal).then(reply, () => reply("unavailable"));
+      return;
+    }
     if (event.data?.type === "tempo:board-save" && props.onBoardSave) {
       const { seed, visiblePly } = event.data;
       if (
@@ -458,10 +546,34 @@ export function HtmlRenderDocument(props: {
       if (event.source === frame.contentWindow) onFrameMessage(frame, event);
     };
     window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
+    return () => {
+      pendingEvaluation.current?.abort();
+      window.removeEventListener("message", onMessage);
+    };
   }, []);
+  const mountReplayPanel = useStableCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    node.querySelector("button")?.focus({ preventScroll: true });
+    const source = frameRef.current?.contentWindow;
+    source?.postMessage({ type: "tempo:replay-host", active: true }, "*");
+    return () => source?.postMessage({ type: "tempo:replay-host", active: false }, "*");
+  });
+  const sendReplay = (action: ReplayCommand, target?: string | null) =>
+    frameRef.current?.contentWindow?.postMessage(
+      { type: "tempo:replay-control", action, target },
+      "*",
+    );
   return (
     <>
+      {props.boardReplay &&
+        replay &&
+        outlet &&
+        createPortal(
+          <div className="h-full" ref={mountReplayPanel}>
+            <BoardReplayPanel step={replay} title={props.title} send={sendReplay} />
+          </div>,
+          outlet,
+        )}
       <iframe
         ref={frameRef}
         src={src}

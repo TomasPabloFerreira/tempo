@@ -8,7 +8,12 @@ import { useRenderedAppearance } from "../../hooks/useTheme";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { ReadOnlySourcePreview } from "../files/AttachmentFilePreview";
 import { useRightPanelStore } from "~/rightPanelStore";
-import { COMPOSER_CONTEXT_KINDS } from "@t3tools/contracts";
+import { useNavigate } from "@tanstack/react-router";
+import { openChessBoard } from "./openChessBoard";
+import { buildThreadRouteParams } from "~/threadRoutes";
+import { useEnvironmentQuery } from "~/state/query";
+import { orchestrationEnvironment } from "~/state/orchestration";
+import { COMPOSER_CONTEXT_KINDS, type BoardContextRecord } from "@t3tools/contracts";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { use, type ReactNode } from "react";
 import { FileDiff } from "@pierre/diffs/react";
@@ -69,6 +74,41 @@ import {
 import { TimelineRowCtx } from "./timelineRowContext";
 import { userMessageFileLabel } from "./TimelineUserMessageRow.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+
+function UserMessageBoardChip({
+  record,
+  copyMarkdown,
+}: {
+  record: BoardContextRecord;
+  copyMarkdown: string;
+}) {
+  const gt = useGT();
+  const navigate = useNavigate();
+  const { threadRef } = use(TimelineRowCtx);
+  const { environmentId, threadId } = record;
+  const boards = useEnvironmentQuery(orchestrationEnvironment.boards({ environmentId, input: {} }));
+  const board = boards.data?.find(
+    (entry) => entry.threadId === threadId && entry.attachmentId === record.attachmentId,
+  );
+  return (
+    <ContextChip
+      render={<button type="button" disabled={!board} />}
+      data-markdown-copy={copyMarkdown}
+      aria-label={gt("Open board {title}", { title: record.label })}
+      className="rounded-md bg-foreground/10 px-1.5 py-0.5 hover:bg-foreground/15"
+      onClick={() => {
+        if (!board) return;
+        const ref = { environmentId, threadId };
+        openChessBoard(ref, board);
+        if (threadRef?.threadId !== threadId || threadRef.environmentId !== environmentId)
+          void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) });
+      }}
+    >
+      <span aria-hidden="true">♞</span>
+      <ContextChipLabel>{board?.title ?? record.label}</ContextChipLabel>
+    </ContextChip>
+  );
+}
 
 function UserMessageMentionChip(props: {
   record: Extract<KnownComposerContextRecord, { kind: "mention" }>;
@@ -310,6 +350,15 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
 >({
   requiredKinds: COMPOSER_CONTEXT_KINDS,
   handlers: [
+    {
+      kind: "board",
+      render: (record, context) =>
+        record.kind === "board" ? (
+          <UserMessageBoardChip record={record} copyMarkdown={context.copyMarkdown} />
+        ) : (
+          <UnavailableUserMessageContextChip {...context} />
+        ),
+    },
     {
       kind: "mention",
       canRender: (record) => record.kind === "mention",

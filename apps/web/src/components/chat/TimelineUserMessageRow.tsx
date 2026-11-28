@@ -507,7 +507,14 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   const canOpenSender =
     senderRef !== null &&
     (row.message.linkedSender === undefined || linkedSenderEnvironment !== null);
-  const resolvedContext = resolveUserMessageContext({ ...row.message, text: userMessage.text });
+  const boardReview = row.message.id.startsWith("board-review:")
+    ? row.message.context?.records.find((record) => record.kind === "board")
+    : undefined;
+  const text =
+    boardReview && userMessage.text === formatComposerContextReference(boardReview)
+      ? gt("Run game analysis on {board}.", { board: userMessage.text })
+      : userMessage.text;
+  const resolvedContext = resolveUserMessageContext({ ...row.message, text });
   const previewImages = userImages.filter((image) => image.name.startsWith("preview-annotation-"));
   const revertTurnCount = row.revertTurnCount;
   const attachmentReferences = collectComposerContextReferences(resolvedContext.text).flatMap(
