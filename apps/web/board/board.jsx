@@ -282,6 +282,25 @@ el("flip").onclick = () => {
   el("actions").open = false;
   render();
 };
+let wheelDistance = 0;
+let lastWheelTime = 0;
+let lastWheelStep = -Infinity;
+el("board").addEventListener("wheel", (event) => {
+  if (editing || !line.length || event.ctrlKey || event.metaKey || event.buttons || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+  event.preventDefault();
+  const now = performance.now();
+  const delta = event.deltaY;
+  if (now - lastWheelTime > 180 || Math.sign(delta) !== Math.sign(wheelDistance)) wheelDistance = 0;
+  lastWheelTime = now;
+  if (event.deltaMode === WheelEvent.DOM_DELTA_PIXEL) {
+    wheelDistance += delta;
+    if (Math.abs(wheelDistance) < 36 || now - lastWheelStep < 90) return;
+  }
+  wheelDistance = 0;
+  lastWheelStep = now;
+  const next = Math.max(0, Math.min(line.length, index + Math.sign(delta)));
+  if (next !== index) jump(next);
+}, {passive:false});
 el("first").onclick = () => jump(0);
 el("back").onclick = () => jump(index - 1);
 el("next").onclick = () => jump(index + 1);
