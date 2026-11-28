@@ -87,7 +87,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
-import { type AnyRouter, useRouter } from "@tanstack/react-router";
+import { type AnyRouter, Link, useRouter } from "@tanstack/react-router";
 
 import {
   isAtomCommandInterrupted,
@@ -3130,6 +3130,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         className="min-h-full"
         fixedHeader={
           <SidebarGroup className="z-[1]">
+            <Link
+              to="/boards"
+              onClick={() => { if (isMobile) setOpenMobile(false); }}
+              activeProps={{ className: "bg-sidebar-row-hover text-sidebar-foreground" }}
+              className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+            >
+              <span aria-hidden="true" className="w-4 text-center">♞</span>
+              Boards
+            </Link>
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
               projectScope={

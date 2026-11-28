@@ -13,3 +13,18 @@ export const threadTitlesRead = createEnvironmentRpcCommand(connectionAtomRuntim
   label: "environment-data:orchestration:thread-titles-read",
   tag: ORCHESTRATION_V2_WS_METHODS.getThreadTitles,
 });
+
+export const setBoardSettled = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:orchestration:set-board-settled",
+  tag: ORCHESTRATION_V2_WS_METHODS.setBoardSettled,
+});
+
+export const getBoardState = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:orchestration:get-board-state",
+  tag: ORCHESTRATION_V2_WS_METHODS.getBoardState,
+});
+
+export const saveBoardState = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:orchestration:save-board-state",
+  tag: ORCHESTRATION_V2_WS_METHODS.saveBoardState,
+});

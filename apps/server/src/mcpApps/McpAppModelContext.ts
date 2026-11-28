@@ -54,12 +54,14 @@ export const forProvider = Effect.fn("McpAppModelContext.forProvider")(function*
         ),
       ),
     );
-  return entries.map((entry) => ({
+  const isBoard = (entry: McpAppModelContextEntry) => entry.server === "tempo" && entry.tool === "chess_board";
+  const currentBoard = entries.findLast(isBoard);
+  return entries.filter(entry => !isBoard(entry) || entry === currentBoard).map((entry) => ({
     // The item id alone is unique and needs no escaping; server and
     // tool names are free text that would break the tag Codex wraps
     // the context in.
-    key: `mcp_app_${entry.itemId.replace(/[^\w.-]/g, "_")}`,
-    text: entry.text,
+    key: isBoard(entry) ? "tempo_chess_board" : `mcp_app_${entry.itemId.replace(/[^\w.-]/g, "_")}`,
+    text: isBoard(entry) ? `Tempo chess board. visibleFen is the position the user is viewing. line is the full SAN history. userPlies are 1-based moves played by the user.\n${entry.text}` : entry.text,
     updatedAt: entry.updatedAt,
   }));
 });

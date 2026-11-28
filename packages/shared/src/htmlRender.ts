@@ -16,6 +16,8 @@ export const HTML_RENDER_MAX_TITLE_LENGTH = 200;
 
 export interface HtmlRenderReference {
   readonly attachmentId: string;
+  readonly boardBytes?: number;
+  readonly boardPosition?: string | null;
   readonly title: string;
   readonly height: number;
   readonly heights?: ReadonlyArray<readonly [width: number, height: number]>;
@@ -49,7 +51,7 @@ function readMeasuredHeights(value: unknown) {
 
 export function readHtmlRenderReference(value: unknown): HtmlRenderReference | undefined {
   if (typeof value !== "object" || value === null) return undefined;
-  const { attachmentId, title, height, heights } = value as Record<string, unknown>;
+  const { attachmentId, title, height, heights, boardBytes, boardPosition } = value as Record<string, unknown>;
   if (
     typeof attachmentId !== "string" ||
     attachmentId.length === 0 ||
@@ -63,6 +65,8 @@ export function readHtmlRenderReference(value: unknown): HtmlRenderReference | u
   const measured = readMeasuredHeights(heights);
   return {
     attachmentId,
+    ...(typeof boardBytes === "number" && Number.isSafeInteger(boardBytes) && boardBytes > 0 ? { boardBytes: boardBytes } : {}),
+    ...(boardPosition === null || typeof boardPosition === "string" ? { boardPosition } : {}),
     title: title.trim().slice(0, HTML_RENDER_MAX_TITLE_LENGTH) || "HTML",
     height: clampHtmlRenderHeight(height),
     ...(measured === undefined ? {} : { heights: measured }),
@@ -74,6 +78,8 @@ export function htmlRenderReferencesEqual(left: HtmlRenderReference, right: Html
     left.attachmentId === right.attachmentId &&
     left.title === right.title &&
     left.height === right.height &&
+    left.boardBytes === right.boardBytes &&
+    left.boardPosition === right.boardPosition &&
     (left.heights ?? []).length === (right.heights ?? []).length &&
     (left.heights ?? []).every(
       ([width, height], index) =>
@@ -483,6 +489,14 @@ const blankNonMarkup = (html: string) => {
   parts.push(scan.slice(at));
   return parts.join("");
 };
+
+export function chessBoardPage(page: string, style: string, script: string, encoded: string): string {
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) throw new Error("Invalid chess board seed");
+  return page
+    .replace('<link rel="stylesheet" href="./board.css">', () => `<style>${style}</style>`)
+    .replace('type="application/json">null', () => `type="application/json">"${encoded}"`)
+    .replace('<script type="module" src="./board.js"></script>', () => `<script type="module">${script}</script>`);
+}
 
 export function injectHtmlRenderBootstrap(html: string): string {
   const scan = blankNonMarkup(html);

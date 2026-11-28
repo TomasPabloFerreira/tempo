@@ -25,9 +25,16 @@ const toFailure = (error: { readonly _tag: string; readonly message: string }) =
 // The server reads the file for the caller, so only a thread that reads files without asking may
 // pass a path; a supervised thread passes the HTML its provider already let it read.
 const pageSource = Effect.fn("HtmlToolkit.pageSource")(function* (input: {
+  readonly chessBoard?: HtmlRender.ChessBoardSource | undefined;
   readonly html?: string | undefined;
   readonly path?: string | undefined;
 }) {
+  if (input.chessBoard !== undefined) {
+    if (input.html !== undefined || input.path !== undefined || (input.chessBoard.empty && input.chessBoard.pgn !== undefined)) {
+      return yield* new OrchestratorMcpFailure({ code: "invalid_request", message: "Choose one board source: a new game, an empty position, or a PGN." });
+    }
+    return { chessBoard: input.chessBoard } satisfies HtmlRender.HtmlRenderSource;
+  }
   if (input.html !== undefined && input.path === undefined) {
     return { html: input.html } satisfies HtmlRender.HtmlRenderSource;
   }

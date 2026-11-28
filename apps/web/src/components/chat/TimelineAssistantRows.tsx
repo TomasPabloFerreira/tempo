@@ -1,16 +1,20 @@
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
-import { MessageId, type TurnItemId } from "@t3tools/contracts";
+import { MessageId, type EnvironmentId, type TurnItemId } from "@t3tools/contracts";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import { agentWorkingDirectories } from "@t3tools/client-runtime/workspace-basename-lookup";
 import { T, useGT, useMessages } from "gt-react";
 import { use, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
-import { GitForkIcon, ReplyIcon } from "lucide-react";
+import { ArrowRightIcon, GitForkIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
+import { openChessBoard } from "./openChessBoard";
+import { BoardThumbnail } from "./BoardThumbnail";
+import { orchestrationEnvironment } from "../../state/orchestration";
+import { useEnvironmentQuery } from "../../state/query";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
 import { McpAppFrame } from "./McpAppFrame";
 import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
@@ -349,6 +353,14 @@ export function ProposedPlanTimelineRow({
   );
 }
 
+const boardPreviewClass = "size-24 shrink-0 overflow-hidden";
+
+function SavedBoardThumbnail({ environmentId, attachmentId, initialPosition }: { environmentId: EnvironmentId; attachmentId: string; initialPosition?: string | null | undefined }) {
+  const boards = useEnvironmentQuery(orchestrationEnvironment.boards({ environmentId, input: {} }));
+  const board = boards.data?.find((entry) => entry.attachmentId === attachmentId);
+  return <BoardThumbnail environmentId={environmentId} attachmentId={attachmentId} position={board?.boardPosition ?? initialPosition} className={boardPreviewClass} />;
+}
+
 export function HtmlRenderTimelineRow({
   row,
 }: {
@@ -358,6 +370,27 @@ export function HtmlRenderTimelineRow({
   const { onAppFullscreenChange } = ctx;
   const onFullscreenChange = (fullscreen: boolean) => onAppFullscreenChange(row.id, fullscreen);
 
+  const threadRef = ctx.threadRef;
+  const { attachmentId, boardBytes, boardPosition, title } = row.htmlRender;
+  if (boardBytes && threadRef && !ctx.renderHtmlRender) {
+    return (
+      <button
+        type="button"
+        className="flex w-full max-w-80 cursor-pointer items-center gap-3 rounded-xl border bg-card p-2 text-left text-card-foreground transition-colors hover:border-foreground/25 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+        onClick={() => openChessBoard(threadRef, { attachmentId, title, boardBytes })}
+      >
+        <span aria-hidden="true" className="shrink-0">
+          <SavedBoardThumbnail environmentId={threadRef.environmentId} attachmentId={attachmentId} initialPosition={boardPosition} />
+        </span>
+        <span className="flex min-w-0 flex-col gap-1.5">
+          <span className="line-clamp-2 text-sm leading-snug font-semibold">{title}</span>
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <T>Open board</T><ArrowRightIcon aria-hidden="true" className="size-3.5" />
+          </span>
+        </span>
+      </button>
+    );
+  }
   if (ctx.renderHtmlRender) {
     return <div className="min-w-0 px-1">{ctx.renderHtmlRender(row)}</div>;
   }

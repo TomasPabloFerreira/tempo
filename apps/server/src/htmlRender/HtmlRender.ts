@@ -3,6 +3,7 @@ import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderS
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { isNetworkPath } from "@t3tools/shared/path";
 import {
+  chessBoardPage,
   clampHtmlRenderHeight,
   HTML_RENDER_COLUMN_WIDTH,
   HTML_RENDER_MAX_TITLE_LENGTH,
@@ -29,6 +30,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import { finalBoardPosition } from "./boardPosition.ts";
 import { openMediaFile } from "../assets/MediaFile.ts";
 import { resolveAttachmentRelativePath } from "../attachmentPaths.ts";
 import { createAttachmentId } from "../attachmentStore.ts";
@@ -157,7 +159,12 @@ export type HtmlRenderPrepareError =
   | HtmlRenderPageTooLargeError
   | HtmlRenderViewportHeightError;
 
-export type HtmlRenderSource = { readonly html: string } | { readonly path: string };
+export interface ChessBoardSource {
+  readonly empty?: boolean | undefined;
+  readonly pgn?: string | undefined;
+}
+
+export type HtmlRenderSource = { readonly chessBoard: ChessBoardSource } | { readonly html: string } | { readonly path: string };
 
 export interface HtmlPreview {
   readonly png: string;
@@ -522,7 +529,20 @@ const make = Effect.gen(function* () {
   });
 
   const readSource = (input: HtmlRenderSource) =>
-    "path" in input ? readPageFile(input.path) : Effect.succeed(input.html);
+    Effect.gen(function* () {
+      if ("path" in input) return yield* readPageFile(input.path);
+      if ("html" in input) return input.html;
+      const root = config.staticDir ?? path.resolve(import.meta.dirname, "../../../web/public");
+      const read = (name: string) => fileSystem.readFileString(path.join(root, "board", name)).pipe(
+        Effect.mapError((cause) => new HtmlRenderFileError({ path: name, cause })),
+      );
+      const [page, style, script] = yield* Effect.all(
+        [read("index.html"), read("board.css"), read("board.js")],
+        { concurrency: 4 },
+      );
+      const encoded = Buffer.from(JSON.stringify(input.chessBoard), "utf8").toString("base64");
+      return chessBoardPage(page, style, script, encoded);
+    });
 
   // The bootstrap goes in first so its head scan never runs over inlined image data.
   const inline = (html: string) =>
@@ -560,6 +580,7 @@ const make = Effect.gen(function* () {
     }
     const baseReference: HtmlRenderReference = {
       attachmentId,
+      ...("chessBoard" in input ? { boardBytes: Buffer.byteLength(html), boardPosition: finalBoardPosition(input.chessBoard) } : {}),
       title: input.title.trim().slice(0, HTML_RENDER_MAX_TITLE_LENGTH) || "HTML",
       height: clampHtmlRenderHeight(input.height),
     };

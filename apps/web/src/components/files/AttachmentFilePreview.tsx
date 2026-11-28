@@ -39,6 +39,7 @@ import { cn } from "~/lib/utils";
 import { BinaryFilePreview } from "./BinaryFilePreview";
 import { PreviewImage } from "./PreviewImage";
 import { AudioPreview } from "./AudioPreview";
+import { ChessBoardDocument } from "./ChessBoardDocument";
 import { BrowserDocumentFrame } from "./BrowserDocumentFrame";
 import { DelimitedTablePreview } from "./DelimitedTablePreview";
 import {
@@ -109,6 +110,7 @@ export function AttachmentFilePreview(props: {
         resource: Extract<AssetResource, { _tag: "media-file" | "draft-workspace-file" }>;
       };
   htmlRender?: boolean;
+  chessBoard?: boolean;
   threadRef?: ScopedThreadRef;
   origin?: string;
   onRemove?: () => void;
@@ -351,6 +353,8 @@ export function AttachmentFilePreview(props: {
         sizeBytes={props.sizeBytes}
       />
     </Suspense>
+  ) : props.chessBoard && kind === "html" && props.threadRef && attachmentId ? (
+    <ChessBoardDocument src={url} title={props.name} threadRef={props.threadRef} attachmentId={attachmentId} />
   ) : kind === "pdf" || kind === "html" ? (
     <BrowserDocumentFrame
       src={url}

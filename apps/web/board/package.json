@@ -1,0 +1,17 @@
+{
+  "name": "@tempo/study-board",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild board.jsx --bundle --minify --legal-comments=inline --format=iife --define:process.env.NODE_ENV='\"production\"' --outfile=../public/board/board.js"
+  },
+  "dependencies": {
+    "chess.js": "1.4.0",
+    "react": "19.2.0",
+    "react-chessboard": "5.12.4",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

@@ -4116,6 +4116,10 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   searchThreadStream: "orchestration.searchThreadStream",
   getArchivedShellSnapshot: "orchestration.getArchivedShellSnapshot",
   getThreadFamily: "orchestration.getThreadFamily",
+  getBoardState: "orchestration.getBoardState",
+  saveBoardState: "orchestration.saveBoardState",
+  setBoardSettled: "orchestration.setBoardSettled",
+  listBoards: "orchestration.listBoards",
   getThreadTitles: "orchestration.getThreadTitles",
   getThreadLinkMetadata: "orchestration.getThreadLinkMetadata",
   getWorktreeThreadIds: "orchestration.getWorktreeThreadIds",
@@ -4800,6 +4804,38 @@ export const OrchestrationV2RpcSchemas = {
   getThreadFamily: {
     input: OrchestrationV2GetThreadFamilyInput,
     output: OrchestrationV2ThreadFamily,
+  },
+  getBoardState: {
+    input: Schema.Struct({ threadId: ThreadId, attachmentId: Schema.String }),
+    output: Schema.NullOr(Schema.Struct({ seed: Schema.String, revision: NonNegativeInt })),
+  },
+  saveBoardState: {
+    input: Schema.Struct({
+      threadId: ThreadId, attachmentId: Schema.String, revision: NonNegativeInt,
+      seed: Schema.String.check(Schema.isMaxLength(256 * 1024)), visiblePly: NonNegativeInt,
+    }),
+    output: Schema.Struct({ revision: NonNegativeInt, position: Schema.String }),
+  },
+  setBoardSettled: {
+    input: Schema.Struct({
+      threadId: ThreadId,
+      attachmentId: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,240}-html$/)),
+      settled: Schema.Boolean,
+    }),
+    output: Schema.Void,
+  },
+  listBoards: {
+    input: Schema.Struct({}),
+    output: Schema.Array(Schema.Struct({
+      threadId: ThreadId,
+      threadTitle: Schema.String,
+      attachmentId: Schema.String,
+      title: Schema.String,
+      settled: Schema.optionalKey(Schema.Boolean),
+      boardBytes: Schema.Int,
+      boardPosition: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      updatedAt: Schema.String,
+    })),
   },
   getThreadTitles: {
     input: OrchestrationV2GetThreadTitlesInput,

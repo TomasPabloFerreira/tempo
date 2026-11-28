@@ -1,3 +1,4 @@
+import { pendingBoardWrite } from "./boardEdits";
 import * as Equal from "effect/Equal";
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -1853,6 +1854,12 @@ export function useComposerSend(input: ComposerSendInput) {
   const sendWithEnvironmentRefreshLatest = useStableCallback(sendWithEnvironmentRefresh);
   const onSendWithRouting = async (...args: Parameters<typeof onSend>) => {
     args[0]?.preventDefault();
+    const savingBoard = pendingBoardWrite(routeThreadKey);
+    if (savingBoard && activeThread) {
+      const saved = await waitBeforeSend(savingBoard.then(() => true, () => false));
+      if (!saved.result) setThreadError(activeThread.id, m(msg("Could not sync the board before sending.")));
+      if (!saved.result || !saved.sameRoute || !saved.draftReady) return;
+    }
     const workspaceDefault =
       draftId && !sendInFlightRef.current ? readPendingWorkspaceDefault(draftId) : null;
     if (workspaceDefault === null) return sendWithEnvironmentRefresh(...args);
