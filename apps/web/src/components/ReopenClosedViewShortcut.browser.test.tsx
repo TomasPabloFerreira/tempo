@@ -367,7 +367,7 @@ describe("root reopen shortcut", () => {
   it("includes the reopened issue selection in the /issues URL", async () => {
     setup();
     const issueSurface = {
-      id: "issue:remote:project-1:github:github.com:pingdotgg/t3code:42" as const,
+      id: "issue:remote:project-1:github:github.com:pingdotgg/tempo:42" as const,
       kind: "issue" as const,
       environmentId: "remote",
       projectId: "project-1",
