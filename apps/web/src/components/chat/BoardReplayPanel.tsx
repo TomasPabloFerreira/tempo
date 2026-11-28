@@ -1,3 +1,5 @@
+import type { EnvironmentId } from "@t3tools/contracts";
+import { BoardNoteAudio } from "./BoardNoteAudio";
 import { createContext } from "react";
 import { useGT } from "gt-react";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
@@ -27,10 +29,12 @@ export type ReplayStep = typeof ReplayStep.Type;
 export type ReplayCommand = "back" | "next" | "exit" | "reference";
 
 export function BoardReplayPanel({
+  environmentId,
   step,
   title,
   send,
 }: {
+  environmentId: EnvironmentId;
   step: ReplayStep;
   title: string;
   send: (action: ReplayCommand, target?: string | null) => void;
@@ -63,7 +67,7 @@ export function BoardReplayPanel({
     );
   return (
     <section
-      aria-label={gt("Analysis replay")}
+      aria-label={gt("Game review")}
       className="mx-auto flex h-full min-h-0 w-full max-w-xl flex-col gap-6 p-4 sm:p-6"
       onKeyDown={(event) => {
         if (event.key === "Escape") send("exit");
@@ -71,7 +75,7 @@ export function BoardReplayPanel({
     >
       <header className="flex items-center justify-between gap-2 border-b pb-3">
         <div className="min-w-0">
-          <h2 className="font-semibold">{gt("Analysis replay")}</h2>
+          <h2 className="font-semibold">{gt("Game review")}</h2>
           <p className="truncate text-sm text-muted-foreground">{title}</p>
         </div>
         <Button
@@ -84,6 +88,14 @@ export function BoardReplayPanel({
           <X />
         </Button>
       </header>
+      <BoardNoteAudio
+        environmentId={environmentId}
+        ply={step.ply}
+        text={step.summary
+          .map((part) => (typeof part === "string" ? part : part.label))
+          .join("")
+          .trim()}
+      />
       <div className="min-h-0 flex-1 overflow-auto" key={step.ply}>
         <div className="flex items-baseline justify-between gap-2">
           <h3 className="text-2xl font-semibold">{step.move}</h3>

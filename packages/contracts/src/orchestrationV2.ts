@@ -4118,6 +4118,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   getArchivedShellSnapshot: "orchestration.getArchivedShellSnapshot",
   getThreadFamily: "orchestration.getThreadFamily",
   reviewBoard: "orchestration.reviewBoard",
+  narrateBoardNote: "orchestration.narrateBoardNote",
   evaluateBoard: "orchestration.evaluateBoard",
   getBoardState: "orchestration.getBoardState",
   saveBoardState: "orchestration.saveBoardState",
@@ -4841,6 +4842,13 @@ export const OrchestrationV2RpcSchemas = {
         ),
       ),
     }),
+  },
+  narrateBoardNote: {
+    input: Schema.Struct({
+      text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1200)),
+      locale: Schema.String.check(Schema.isMaxLength(64)),
+    }),
+    output: Schema.String,
   },
   evaluateBoard: {
     input: Schema.Struct({ fen: Schema.String.check(Schema.isMaxLength(128)) }),

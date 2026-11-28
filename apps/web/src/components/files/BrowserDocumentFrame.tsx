@@ -565,12 +565,18 @@ export function HtmlRenderDocument(props: {
     );
   return (
     <>
-      {props.boardReplay &&
+      {props.threadRef &&
+        props.boardReplay &&
         replay &&
         outlet &&
         createPortal(
           <div className="h-full" ref={mountReplayPanel}>
-            <BoardReplayPanel step={replay} title={props.title} send={sendReplay} />
+            <BoardReplayPanel
+              environmentId={props.threadRef.environmentId}
+              step={replay}
+              title={props.title}
+              send={sendReplay}
+            />
           </div>,
           outlet,
         )}
