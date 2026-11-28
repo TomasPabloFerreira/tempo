@@ -5,6 +5,7 @@ import { GitCommandError, OrchestrationDispatchCommandError } from "@t3tools/con
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- A synchronous digest inside the pure provider mapping.
 import * as NodeCrypto from "node:crypto";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
+import { resolveLeela, analyzePosition } from "./mcp/toolkits/chess/leela.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
@@ -1951,6 +1952,7 @@ export const layerWsRpc = (
           auth,
           cwd: config.cwd,
           hostname: yield* HostProcess.Hostname,
+          leelaInstalled: (yield* resolveLeela()) !== undefined,
           keybindingsConfigPath: config.keybindingsConfigPath,
           keybindings: keybindingsConfig.keybindings,
           issues: keybindingsConfig.issues,
@@ -2221,6 +2223,11 @@ export const layerWsRpc = (
                   cause,
                 }),
             ),
+          ),
+        [ORCHESTRATION_V2_WS_METHODS.evaluateBoard]: ({ fen }) =>
+          analyzePosition(fen, 3).pipe(
+            Effect.map((result) => result.lines),
+            Effect.mapError((message) => new OrchestrationV2GetShellSnapshotError({ message })),
           ),
         [ORCHESTRATION_V2_WS_METHODS.getBoardState]: Effect.fn("ws.orchestrationV2.getBoardState")(
           function* ({

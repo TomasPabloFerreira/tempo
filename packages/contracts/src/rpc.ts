@@ -2195,6 +2195,12 @@ const WsOrchestrationV2GetThreadFamilyRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS
   error: Schema.Union([OrchestrationV2GetShellSnapshotError, EnvironmentAuthorizationError]),
 });
 
+const WsOrchestrationV2EvaluateBoardRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.evaluateBoard, {
+  payload: OrchestrationV2RpcSchemas.evaluateBoard.input,
+  success: OrchestrationV2RpcSchemas.evaluateBoard.output,
+  error: Schema.Union([OrchestrationV2GetShellSnapshotError, EnvironmentAuthorizationError]),
+});
+
 const WsOrchestrationV2GetBoardStateRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.getBoardState, {
   payload: OrchestrationV2RpcSchemas.getBoardState.input,
   success: OrchestrationV2RpcSchemas.getBoardState.output,
@@ -2779,6 +2785,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SearchThreadStreamRpc,
   WsOrchestrationV2GetArchivedShellSnapshotRpc,
   WsOrchestrationV2GetThreadFamilyRpc,
+  WsOrchestrationV2EvaluateBoardRpc,
   WsOrchestrationV2GetBoardStateRpc,
   WsOrchestrationV2SaveBoardStateRpc,
   WsOrchestrationV2SetBoardSettledRpc,

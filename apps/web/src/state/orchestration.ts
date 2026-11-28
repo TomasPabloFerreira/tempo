@@ -19,6 +19,11 @@ export const setBoardSettled = createEnvironmentRpcCommand(connectionAtomRuntime
   tag: ORCHESTRATION_V2_WS_METHODS.setBoardSettled,
 });
 
+export const evaluateBoard = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:orchestration:evaluate-board",
+  tag: ORCHESTRATION_V2_WS_METHODS.evaluateBoard,
+});
+
 export const getBoardState = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "environment-data:orchestration:get-board-state",
   tag: ORCHESTRATION_V2_WS_METHODS.getBoardState,

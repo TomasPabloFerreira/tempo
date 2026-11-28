@@ -42,7 +42,7 @@ export function usePreviewPanelInlineSize(
   const { width, handlers } = useResizableWidth({
     storageKey: options.widthStorageKey ?? PREVIEW_PANEL_WIDTH_STORAGE_KEY,
     defaultWidth: options.preferWidePanel
-      ? Math.round(availableWidth * 0.68)
+      ? Math.round(availableWidth * 0.73)
       : (options.defaultWidth ?? PREVIEW_PANEL_DEFAULT_WIDTH),
     relativeToWidth: options.preferWidePanel ? availableWidth : undefined,
     minWidth: PREVIEW_PANEL_MIN_WIDTH,

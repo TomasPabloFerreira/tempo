@@ -8,8 +8,33 @@
   </head>
   <body>
     <main>
-      <div class="board-area"><div id="board" role="group" aria-label="Board"></div></div>
+      <div class="board-area">
+        <div class="board-row">
+          <div id="evalBar" role="group" aria-label="Position evaluation unavailable">
+            <div id="whiteShare"></div>
+            <span id="evalSpinner" hidden aria-hidden="true"></span>
+            <a
+              id="evalInstall"
+              hidden
+              href="https://lczero.org/play/download/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Install Leela Chess Zero"
+              title="Install Leela Chess Zero"
+              >×</a
+            >
+          </div>
+          <div id="board" role="group" aria-label="Board"></div>
+        </div>
+      </div>
       <section class="controls" aria-label="Board controls">
+        <section class="engine-panel" aria-label="Leela analysis">
+          <div class="engine-heading">
+            <strong>Leela analysis</strong
+            ><label><input id="showVariants" type="checkbox" role="switch" />Show variants</label>
+          </div>
+          <div id="variations" aria-live="polite">Analysis unavailable</div>
+        </section>
         <header class="score-header">
           <div>
             <strong id="scoreTitle">Moves</strong>

@@ -100,18 +100,24 @@ async function pick(square) {
         move = moves.find((m) => m.promotion === choice);
         if (!move) return;
       }
-      game.move(move.san);
-      if (line[index] !== move.san) {
-        line.splice(index, line.length - index, move.san);
-        if (userPlies) userPlies = [...userPlies.filter((ply) => ply <= index), index + 1];
-      }
-      index++;
-      saveBoard();
-      selected = null;
+      playMove(move.san);
+      return;
     } else
       selected = selected !== square && game.get(square)?.color === game.turn() ? square : null;
   }
   render();
+}
+function playMove(san) {
+  stopPlayback();
+  game.move(san);
+  if (line[index] !== san) {
+    line.splice(index, line.length - index, san);
+    if (userPlies) userPlies = [...userPlies.filter((ply) => ply <= index), index + 1];
+  }
+  index++;
+  selected = null;
+  render();
+  saveBoard();
 }
 function button(text, action) {
   const b = document.createElement("button");
@@ -119,7 +125,140 @@ function button(text, action) {
   b.onclick = action;
   return b;
 }
+let evaluatedFen;
+let evalTimer;
+const analysisCache = new Map();
+const variantColors = ["#ff9900", "rgba(255, 196, 99, 0.72)", "rgba(255, 214, 148, 0.58)"];
+let variantArrows = [];
+let hoveredArrow = null;
+let focusedArrow = null;
+el("showVariants").onchange = renderBoard;
+
+function showEvaluation(lines, status = "", state = "idle") {
+  el("evalSpinner").hidden = state !== "loading";
+  el("evalInstall").hidden = state !== "missing";
+  el("evalBar").setAttribute("aria-busy", String(state === "loading"));
+  const area = el("variations");
+  area.replaceChildren();
+  hoveredArrow = null;
+  focusedArrow = null;
+  variantArrows = [];
+  const legalMoves = lines.length ? game.moves({ verbose: true }) : [];
+  for (const [rank, { kind, score, moves }] of lines.entries()) {
+    const firstMove = /^\d+\.{1,3}\s+(\S+)/.exec(moves)?.[1];
+    const row = document.createElement(firstMove ? "button" : "div");
+    if (firstMove) {
+      const move = legalMoves.find((candidate) => candidate.san === firstMove);
+      if (move && rank < variantColors.length) {
+        const arrow = {
+          startSquare: move.from,
+          endSquare: move.to,
+          color: variantColors[rank],
+        };
+        variantArrows.unshift(arrow);
+        row.onmouseenter = () => {
+          hoveredArrow = arrow;
+          renderBoard();
+        };
+        row.onmouseleave = () => {
+          hoveredArrow = null;
+          renderBoard();
+        };
+        row.onfocus = () => {
+          focusedArrow = arrow;
+          renderBoard();
+        };
+        row.onblur = () => {
+          focusedArrow = null;
+          renderBoard();
+        };
+      }
+      row.type = "button";
+      row.onclick = () => playMove(firstMove);
+    }
+    row.className = "variation";
+    const label = document.createElement("b");
+    label.textContent =
+      kind === "result"
+        ? score > 0
+          ? "1–0"
+          : "0–1"
+        : kind === "mate"
+          ? (score < 0 ? "−" : "") + "M" + Math.abs(score)
+          : (score > 0 ? "+" : "") + (score / 100).toFixed(2);
+    const text = document.createElement("span");
+    text.textContent = moves;
+    row.append(label, text);
+    area.append(row);
+  }
+  if (!lines.length) area.textContent = status;
+  if (state === "loading") {
+    el("evalBar").setAttribute("aria-label", status);
+    return;
+  }
+  const best = lines[0];
+  const share = !best
+    ? 0
+    : best.kind !== "cp"
+      ? best.score < 0
+        ? 0
+        : 100
+      : 100 / (1 + Math.exp(-best.score / 220));
+  el("evalBar").toggleAttribute("data-scored", !!best);
+  el("whiteShare").style.height = share + "%";
+  el("evalBar").setAttribute(
+    "aria-label",
+    best ? "White evaluation: " + area.querySelector("b").textContent : status,
+  );
+}
+window.addEventListener("message", ({ source, data }) => {
+  if (
+    source !== window.parent ||
+    data?.type !== "tempo:board-evaluation" ||
+    data.fen !== evaluatedFen
+  )
+    return;
+  if (Array.isArray(data.result) && data.result.length) {
+    if (analysisCache.size >= 64) analysisCache.delete(analysisCache.keys().next().value);
+    analysisCache.set(evaluatedFen, data.result);
+    showEvaluation(data.result);
+  } else
+    showEvaluation(
+      [],
+      data.result === "missing" ? "Leela is not installed" : "Evaluation unavailable",
+      data.result === "missing" ? "missing" : "idle",
+    );
+  renderBoard();
+});
+function updateEvaluation() {
+  if (!initialized) return;
+  el("evalBar").toggleAttribute("data-flipped", flipped);
+  const fen = editing ? null : game.fen();
+  if (fen === evaluatedFen) return;
+  evaluatedFen = fen;
+  clearTimeout(evalTimer);
+  window.parent.postMessage({ type: "tempo:board-evaluate", fen: null }, "*");
+  if (!fen) return showEvaluation([], "Set up a position to analyze");
+  if (game.isCheckmate())
+    return showEvaluation([
+      { kind: "result", score: game.turn() === "w" ? -1 : 1, moves: "Checkmate" },
+    ]);
+  if (game.isDraw()) return showEvaluation([{ kind: "cp", score: 0, moves: "Draw" }]);
+  if (analysisCache.has(fen)) return showEvaluation(analysisCache.get(fen));
+  if (window.parent === window) return showEvaluation([], "Open this board in Tempo for analysis");
+  showEvaluation([], "Analyzing…", "loading");
+  evalTimer = setTimeout(
+    () => window.parent.postMessage({ type: "tempo:board-evaluate", fen }, "*"),
+    200,
+  );
+}
+
 function render() {
+  updateEvaluation();
+  renderBoard();
+  renderControls();
+}
+function renderBoard() {
   const squareStyles = {};
   const previous = !editing && game.history({ verbose: true }).at(-1);
   if (previous) {
@@ -135,10 +274,12 @@ function render() {
     for (const move of game.moves({ square: selected, verbose: true })) {
       squareStyles[move.to] = {
         backgroundImage:
-          "radial-gradient(circle,var(--board-primary) 17%,#ffffffb3 18% 21%,transparent 22%)",
+          "radial-gradient(circle closest-side, rgb(0 0 0 / 16%) 32%, transparent 34%)",
       };
     }
   }
+  const highlightedArrow = hoveredArrow ?? focusedArrow;
+  const arrows = el("showVariants").checked ? variantArrows : [];
   const options = {
     id: "tempo-study",
     position: editing
@@ -152,8 +293,22 @@ function render() {
     lightSquareNotationStyle: { color: "var(--board-primary)" },
     darkSquareNotationStyle: { color: "var(--board-ink)" },
     squareStyles,
+    arrows: highlightedArrow
+      ? [
+          ...arrows
+            .filter((arrow) => arrow !== highlightedArrow)
+            .map((arrow) => ({ ...arrow, color: "rgba(255, 202, 119, 0.38)" })),
+          { ...highlightedArrow, color: "#ff6300" },
+        ]
+      : arrows,
     allowAutoScroll: false,
     canDragPiece: ({ piece }) => editing || piece.pieceType[0] === game.turn(),
+    onPieceDrag: ({ square }) => {
+      if (editing || !square) return;
+      stopPlayback();
+      selected = square;
+      render();
+    },
     onSquareClick: ({ square }) => pick(square),
     onPieceDrop: ({ sourceSquare, targetSquare, piece }) => {
       if (!targetSquare) return false;
@@ -202,6 +357,8 @@ function render() {
         )}
     </ChessboardProvider>,
   );
+}
+function renderControls() {
   el("setupPane").hidden = !editing;
   el("turn").textContent = editing
     ? "Position setup"

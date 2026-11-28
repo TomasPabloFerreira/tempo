@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  type OrchestrationV2RpcSchemas,
   type KeybindingCommand,
   type KeybindingShortcut,
   MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
@@ -306,6 +307,14 @@ export function HtmlRenderDocument(props: {
   readonly className?: string;
   readonly threadRef?: ScopedThreadRef | undefined;
   readonly onContentHeight?: (height: number) => void;
+  readonly onBoardEvaluate?:
+    | ((
+        fen: string,
+        signal: AbortSignal,
+      ) => Promise<
+        typeof OrchestrationV2RpcSchemas.evaluateBoard.output.Type | "missing" | "unavailable"
+      >)
+    | undefined;
   readonly onBoardSave?: ((seed: string, visiblePly: number) => void) | undefined;
   /** Keeps the page's scrollIntoView calls from scrolling the host, for frames inline in the chat. */
   readonly containScroll?: boolean | undefined;
@@ -410,7 +419,28 @@ export function HtmlRenderDocument(props: {
   // Links, keys and images require frame focus and recent reader activity: a page can take
   // focus by script, so this blocks opens on load, though not a page that waits for the
   // reader's next input.
+  const pendingEvaluation = useRef<AbortController | null>(null);
   const onFrameMessage = useEffectEvent((frame: HTMLIFrameElement, event: MessageEvent) => {
+    if (event.data?.type === "tempo:board-evaluate") {
+      pendingEvaluation.current?.abort();
+      const fen = event.data.fen;
+      if (typeof fen !== "string" || fen.length > 128) return;
+      if (!props.onBoardEvaluate) {
+        frame.contentWindow?.postMessage(
+          { type: "tempo:board-evaluation", fen, result: "unavailable" },
+          "*",
+        );
+        return;
+      }
+      const controller = new AbortController();
+      pendingEvaluation.current = controller;
+      const reply = (result: unknown) => {
+        if (!controller.signal.aborted)
+          frame.contentWindow?.postMessage({ type: "tempo:board-evaluation", fen, result }, "*");
+      };
+      void props.onBoardEvaluate(fen, controller.signal).then(reply, () => reply("unavailable"));
+      return;
+    }
     if (event.data?.type === "tempo:board-save" && props.onBoardSave) {
       const { seed, visiblePly } = event.data;
       if (
@@ -458,7 +488,10 @@ export function HtmlRenderDocument(props: {
       if (event.source === frame.contentWindow) onFrameMessage(frame, event);
     };
     window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
+    return () => {
+      pendingEvaluation.current?.abort();
+      window.removeEventListener("message", onMessage);
+    };
   }, []);
   return (
     <>

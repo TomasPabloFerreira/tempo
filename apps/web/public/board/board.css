@@ -44,8 +44,147 @@ main {
   place-items: start center;
   min-height: 0;
 }
+.board-row {
+  display: flex;
+  gap: 4px;
+  width: min(100cqw, calc(100cqh + 28px));
+}
+#evalBar {
+  flex: 0 0 24px;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: repeating-linear-gradient(135deg, var(--hover) 0 3px, var(--line) 3px 6px);
+}
+#evalSpinner,
+#evalInstall {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+}
+#evalSpinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--line);
+  border-top-color: var(--ink);
+  border-radius: 50%;
+  animation: eval-spin 0.8s linear infinite;
+}
+@keyframes eval-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #evalSpinner {
+    animation: none;
+  }
+}
+#evalInstall {
+  width: 100%;
+  padding: 3px 0;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: center;
+  text-decoration: none;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+#evalInstall:hover,
+#evalInstall:focus-visible {
+  background: var(--hover);
+}
+#evalBar[data-scored] {
+  background: #242424;
+}
+#whiteShare {
+  position: absolute;
+  width: 100%;
+  bottom: 0;
+  background: #fafafa;
+  transition: height 160ms ease;
+}
+#evalBar[data-flipped] #whiteShare {
+  top: 0;
+  bottom: auto;
+}
+.engine-panel {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.engine-heading,
+.engine-heading label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.engine-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.engine-heading label {
+  color: var(--subtle);
+  cursor: pointer;
+}
+#showVariants {
+  appearance: none;
+  position: relative;
+  margin: 0;
+  width: 26px;
+  height: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--hover);
+  cursor: pointer;
+}
+#showVariants::before {
+  content: "";
+  position: absolute;
+  inset: 2px auto auto 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--subtle);
+}
+#showVariants:checked {
+  background: var(--board-primary);
+}
+#showVariants:checked::before {
+  translate: 10px 0;
+  background: var(--board-ink);
+}
+#variations {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+  max-height: 27vh;
+  overflow-y: auto;
+  color: var(--subtle);
+}
+.variation {
+  display: grid;
+  grid-template-columns: 5ch minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 6px;
+  background: var(--hover);
+  text-align: left;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+button.variation:hover {
+  border-color: var(--line);
+}
+.variation span {
+  white-space: normal;
+}
 #board {
-  width: min(100cqw, 100cqh);
+  flex: 1;
+  min-width: 0;
   aspect-ratio: 1;
 }
 [data-piece^="b"] svg {

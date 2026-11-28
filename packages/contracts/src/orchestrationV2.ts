@@ -4116,6 +4116,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   searchThreadStream: "orchestration.searchThreadStream",
   getArchivedShellSnapshot: "orchestration.getArchivedShellSnapshot",
   getThreadFamily: "orchestration.getThreadFamily",
+  evaluateBoard: "orchestration.evaluateBoard",
   getBoardState: "orchestration.getBoardState",
   saveBoardState: "orchestration.saveBoardState",
   setBoardSettled: "orchestration.setBoardSettled",
@@ -4804,6 +4805,16 @@ export const OrchestrationV2RpcSchemas = {
   getThreadFamily: {
     input: OrchestrationV2GetThreadFamilyInput,
     output: OrchestrationV2ThreadFamily,
+  },
+  evaluateBoard: {
+    input: Schema.Struct({ fen: Schema.String.check(Schema.isMaxLength(128)) }),
+    output: Schema.Array(
+      Schema.Struct({
+        kind: Schema.Literals(["cp", "mate"]),
+        score: Schema.Int,
+        moves: Schema.String,
+      }),
+    ),
   },
   getBoardState: {
     input: Schema.Struct({ threadId: ThreadId, attachmentId: Schema.String }),
