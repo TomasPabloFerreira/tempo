@@ -151,34 +151,66 @@ export const analyzeGame = Effect.fn("chess.analyzeGame")(function* (pgn: string
   const moves = game.history({ verbose: true });
   if (!moves.length || moves.length > 1024)
     return yield* Effect.fail("Expected a game with 1 to 1024 plies.");
+  const reviewedPlies = Number(game.getHeaders().TempoReviewedPlies ?? 0);
+  if (!Number.isInteger(reviewedPlies) || reviewedPlies < 0 || reviewedPlies > moves.length)
+    return yield* Effect.fail("Invalid TempoReviewedPlies header.");
   const root = moves[0]!.before;
   let command = "position fen " + root;
-  const positions = moves.map((move, i) => {
-    const search = { fen: move.before, command };
+  const positions: Search[] = [];
+  for (const [i, move] of moves.entries()) {
+    if (i >= reviewedPlies) positions.push({ fen: move.before, command });
     command += (i === 0 ? " moves " : " ") + move.lan;
-    return search;
-  });
+  }
   const terminal = game.isCheckmate()
     ? { mate: 0, winner: game.turn() === "w" ? "black" : "white" }
     : game.isDraw()
       ? { cp: 0 }
       : null;
-  if (!terminal) positions.push({ fen: game.fen(), command });
-  const results = yield* searchPositions(positions, nodes, 1);
+  if (!terminal && reviewedPlies < moves.length) positions.push({ fen: game.fen(), command });
+  const results = positions.length ? yield* searchPositions(positions, nodes, 1) : [];
   const scores = results.map((result, i) => {
     const match = /\bscore (cp|mate) (-?\d+)/.exec(result.analysis ?? "");
     if (!match) return null;
     const score = Number(match[2]) * (positions[i]!.fen.split(" ")[1] === "w" ? 1 : -1);
     return match[1] === "mate" ? { mate: score } : { cp: score };
   });
+  const review = new Chess(root);
+  for (const [key, value] of Object.entries(game.getHeaders()))
+    if (value && key !== "TempoReviewedPlies") review.setHeader(key, value);
+  review.setHeader("TempoAnalysis", "Leela");
+  const comments = new Map(game.getComments().map(({ fen, comment }) => [fen, comment]));
+  function annotate(score: { cp?: number; mate?: number } | null) {
+    const original = (comments.get(review.fen()) ?? "").replace(/\[%eval[^\]]*\]/g, "").trim();
+    const evaluation =
+      score?.cp !== undefined
+        ? (score.cp / 100).toFixed(2)
+        : score?.mate !== undefined
+          ? "#" + score.mate
+          : null;
+    const comment = [original, evaluation && `[%eval ${evaluation}]`].filter(Boolean).join(" ");
+    if (comment) review.setComment(comment);
+  }
+  function keepComment() {
+    const comment = comments.get(review.fen());
+    if (comment) review.setComment(comment);
+  }
+  if (reviewedPlies) keepComment();
+  else annotate(scores[0] ?? null);
+  for (const [i, move] of moves.entries()) {
+    review.move(move.san);
+    if (i < reviewedPlies) keepComment();
+    else annotate(scores[i - reviewedPlies + 1] ?? (i === moves.length - 1 ? terminal : null));
+  }
   return {
+    annotatedPgn: review.pgn(),
     nodes,
     initial: scores[0] ?? null,
-    moves: moves.map((move, i) => ({
-      ply: i + 1,
+    moves: moves.slice(reviewedPlies).map((move, i) => ({
+      ply: reviewedPlies + i + 1,
       played: move.san,
       best: results[i]!.bestMove,
-      after: scores[i + 1] ?? (i === moves.length - 1 ? terminal : null),
+      continuation: results[i]!.lines[0]?.moves ?? null,
+      after: scores[i + 1] ?? (reviewedPlies + i === moves.length - 1 ? terminal : null),
     })),
   };
 });

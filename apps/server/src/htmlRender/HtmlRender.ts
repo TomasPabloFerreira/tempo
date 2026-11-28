@@ -160,6 +160,7 @@ export type HtmlRenderPrepareError =
   | HtmlRenderViewportHeightError;
 
 export interface ChessBoardSource {
+  readonly notes?: ReadonlyArray<{ readonly ply: number; readonly text: string }> | undefined;
   readonly empty?: boolean | undefined;
   readonly pgn?: string | undefined;
 }

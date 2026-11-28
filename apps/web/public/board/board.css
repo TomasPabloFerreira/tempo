@@ -164,6 +164,17 @@ main {
   overflow-y: auto;
   color: var(--subtle);
 }
+#requestReview {
+  width: 100%;
+  margin-top: 8px;
+  padding: 7px 12px;
+  background: var(--board-primary);
+  color: var(--board-ink);
+  font-weight: 600;
+}
+#requestReview:not(:disabled):hover {
+  background: color-mix(in srgb, var(--board-primary) 90%, var(--board-ink));
+}
 .variation {
   display: grid;
   grid-template-columns: 5ch minmax(0, 1fr);
@@ -249,6 +260,36 @@ nav,
   background: var(--accent-surface, var(--hover));
   color: var(--accent-surface-foreground, var(--ink));
   box-shadow: inset 2px 0 var(--accent, var(--ink));
+}
+.annotated-move {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.annotated-move > button:first-child {
+  flex: 1;
+}
+.move-row .note-icon {
+  padding: 2px 4px;
+  color: var(--subtle);
+}
+.move-row .move-tooltip {
+  display: none;
+  position: fixed;
+  z-index: 5;
+  width: max-content;
+  max-width: min(320px, 90vw);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--corner);
+  padding: 8px 10px;
+  box-shadow: 0 3px 12px #0003;
+  pointer-events: none;
+}
+.note-icon:hover + .move-tooltip,
+.note-icon:focus + .move-tooltip {
+  display: block;
 }
 #moves p {
   margin: 12px 10px;

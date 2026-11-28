@@ -20,6 +20,7 @@ let players = "",
   opening = "";
 
 let userPlies = [];
+let review;
 let initialized = false;
 let playback = null;
 
@@ -39,7 +40,7 @@ function saveBoard() {
   if (!initialized || window.parent === window) return;
   const state = editing
     ? { empty: true, setup, turn: el("color").value }
-    : { root, line, players, opening, userPlies };
+    : { root, line, players, opening, userPlies, review };
   const bytes = new TextEncoder().encode(JSON.stringify(state));
   const seed = btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
   window.parent.postMessage(
@@ -62,18 +63,50 @@ function jump(n, autoplay = false) {
   render();
   saveBoard();
 }
-function importGame(pgn) {
+function readReview(imported, history, notes) {
+  const headers = imported.getHeaders();
+  const root = headers.FEN || DEFAULT_POSITION;
+  const comments = new Map(imported.getComments().map(({ fen, comment }) => [fen, comment]));
+
+  if (headers.TempoAnalysis || comments.size || notes.length) {
+    const reviewedGame =
+      Boolean(headers.TempoAnalysis) ||
+      [...comments.values()].some((text) => text.includes("[%eval"));
+    const entries = [root, ...history.map((move) => move.after)].map((fen) => {
+      const comment = comments.get(fen) ?? "";
+      const evaluation = /\[%eval\s+(#?)([+-]?\d+(?:\.\d+)?)(?:,\d+)?\]/.exec(comment);
+      return {
+        note: comment.replace(/\[%[^\]]*\]/g, "").trim(),
+        score: evaluation
+          ? {
+              kind: evaluation[1] ? "mate" : "cp",
+              score: Math.round(Number(evaluation[2]) * (evaluation[1] ? 1 : 100)),
+            }
+          : null,
+      };
+    });
+    for (const { ply, text } of notes) {
+      if (ply >= 1 && entries[ply])
+        entries[ply].note = [entries[ply].note, text.trim()].filter(Boolean).join("\n\n");
+    }
+    if (reviewedGame || entries.some((entry) => entry.note)) return { entries, reviewedGame };
+  }
+}
+function importGame(pgn, notes = []) {
   const imported = new Chess();
   imported.loadPgn(pgn);
   const headers = imported.getHeaders();
   root = headers.FEN || DEFAULT_POSITION;
-  line = imported.history();
+  const history = imported.history({ verbose: true });
+  line = history.map((move) => move.san);
+  review = readReview(imported, history, notes);
   userPlies = [];
   opening = [headers.Opening, headers.Variation]
     .filter((value) => value && value !== "?")
     .join(" · ");
   players = [headers.White, headers.Black].filter((name) => name && name !== "?").join(" · ");
   editing = false;
+  evaluatedFen = undefined;
   jump(line.length);
 }
 async function pick(square) {
@@ -112,6 +145,7 @@ function playMove(san) {
   game.move(san);
   if (line[index] !== san) {
     line.splice(index, line.length - index, san);
+    if (review) review.entries.length = Math.min(review.entries.length, index + 1);
     if (userPlies) userPlies = [...userPlies.filter((ply) => ply <= index), index + 1];
   }
   index++;
@@ -128,6 +162,33 @@ function button(text, action) {
 let evaluatedFen;
 let evalTimer;
 const analysisCache = new Map();
+const variationEstimates = new Map();
+
+function rememberVariations(fen, lines) {
+  for (const line of [...lines].reverse()) {
+    const board = new Chess(fen);
+    const moves = line.moves.split(/\s+/).filter((token) => !/^\d+\.+$/.test(token));
+    let score = line.score;
+    for (const [i, san] of moves.entries()) {
+      const whiteMoved = board.turn() === "w";
+      board.move(san);
+      if (line.kind === "mate" && score > 0 === whiteMoved) score -= Math.sign(score);
+      let turn = board.turn();
+      let number = board.moveNumber();
+      const remaining = moves.slice(i + 1).map((move, j) => {
+        const prefix = turn === "w" ? number + ". " : j === 0 ? number + "... " : "";
+        if (turn === "b") number++;
+        turn = turn === "w" ? "b" : "w";
+        return prefix + move;
+      });
+      const key = board.fen();
+      variationEstimates.delete(key);
+      variationEstimates.set(key, { kind: line.kind, score, moves: remaining.join(" ") });
+      if (variationEstimates.size > 512)
+        variationEstimates.delete(variationEstimates.keys().next().value);
+    }
+  }
+}
 const variantColors = ["#ff9900", "rgba(255, 196, 99, 0.72)", "rgba(255, 214, 148, 0.58)"];
 let variantArrows = [];
 let hoveredArrow = null;
@@ -221,6 +282,7 @@ window.addEventListener("message", ({ source, data }) => {
   if (Array.isArray(data.result) && data.result.length) {
     if (analysisCache.size >= 64) analysisCache.delete(analysisCache.keys().next().value);
     analysisCache.set(evaluatedFen, data.result);
+    rememberVariations(evaluatedFen, data.result);
     showEvaluation(data.result);
   } else
     showEvaluation(
@@ -244,9 +306,18 @@ function updateEvaluation() {
       { kind: "result", score: game.turn() === "w" ? -1 : 1, moves: "Checkmate" },
     ]);
   if (game.isDraw()) return showEvaluation([{ kind: "cp", score: 0, moves: "Draw" }]);
+  const saved = review?.entries[index];
+  if (review?.reviewedGame && saved) {
+    return showEvaluation(
+      saved.score ? [{ ...saved.score, moves: "Game analysis" }] : [],
+      "No saved evaluation",
+    );
+  }
   if (analysisCache.has(fen)) return showEvaluation(analysisCache.get(fen));
   if (window.parent === window) return showEvaluation([], "Open this board in Tempo for analysis");
-  showEvaluation([], "Analyzing…", "loading");
+  const estimate = variationEstimates.get(fen);
+  if (estimate) showEvaluation([estimate]);
+  else showEvaluation([], "Analyzing…", "loading");
   evalTimer = setTimeout(
     () => window.parent.postMessage({ type: "tempo:board-evaluate", fen }, "*"),
     200,
@@ -358,7 +429,89 @@ function renderBoard() {
     </ChessboardProvider>,
   );
 }
+let reviewKey;
+let reviewTimer;
+let reviewStatus = "idle";
+function requestReview(start) {
+  clearTimeout(reviewTimer);
+  if (start) setReviewStatus("running");
+  window.parent.postMessage({ type: "tempo:board-review", root, line, start, key: reviewKey }, "*");
+}
+function setReviewStatus(status) {
+  reviewStatus = status;
+  const button = el("requestReview");
+  button.hidden = !reviewKey || status === "disabled";
+  button.disabled = status === "running";
+  button.textContent =
+    status === "running"
+      ? "Analyzing game…"
+      : status === "failed"
+        ? "Retry game analysis"
+        : "Run game analysis";
+}
+function syncReviewButton() {
+  const key =
+    initialized &&
+    !editing &&
+    line.length &&
+    !(review?.reviewedGame && review.entries.length === line.length + 1) &&
+    window.parent !== window
+      ? JSON.stringify([root, line])
+      : null;
+  if (key === reviewKey) return;
+  clearTimeout(reviewTimer);
+  reviewKey = key;
+  setReviewStatus("idle");
+  if (key) requestReview(false);
+}
+el("requestReview").onclick = () => requestReview(true);
+window.addEventListener("message", ({ source, data }) => {
+  if (
+    source !== window.parent ||
+    data?.type !== "tempo:board-review-result" ||
+    !reviewKey ||
+    data.key !== reviewKey
+  )
+    return;
+  if (data.result.status === "idle" && reviewStatus === "running") return;
+  clearTimeout(reviewTimer);
+  if (data.result.status === "complete") {
+    try {
+      const imported = new Chess();
+      imported.loadPgn(data.result.pgn);
+      const history = imported.history({ verbose: true });
+      if (
+        history[0]?.before !== new Chess(root).fen() ||
+        history.length !== line.length ||
+        history.some((move, i) => move.san !== line[i])
+      )
+        throw Error();
+      const updated = readReview(imported, history, data.result.notes ?? []);
+      if (!updated?.reviewedGame) throw Error();
+      if (review)
+        for (const [i, entry] of updated.entries.entries()) {
+          if (review.reviewedGame && review.entries[i]) {
+            updated.entries[i] = review.entries[i];
+            continue;
+          }
+          const prior = review.entries[i]?.note;
+          if (prior && !entry.note.includes(prior))
+            entry.note = [prior, entry.note].filter(Boolean).join("\n\n");
+        }
+      review = updated;
+      evaluatedFen = undefined;
+      render();
+      saveBoard();
+    } catch {
+      setReviewStatus("failed");
+    }
+  } else {
+    setReviewStatus(data.result.status);
+    if (reviewStatus === "running") reviewTimer = setTimeout(() => requestReview(false), 4000);
+  }
+});
 function renderControls() {
+  syncReviewButton();
   el("setupPane").hidden = !editing;
   el("turn").textContent = editing
     ? "Position setup"
@@ -395,13 +548,44 @@ function renderControls() {
       }
       const move = button(san, () => jump(i + 1));
       if (index === i + 1) move.setAttribute("aria-current", "step");
-      row.append(move);
+      const note = review?.entries[i + 1]?.note;
+      if (note) {
+        const cell = document.createElement("div");
+        cell.className = "annotated-move";
+        const icon = document.createElement("button");
+        icon.type = "button";
+        icon.className = "note-icon";
+        icon.textContent = "ⓘ";
+        icon.setAttribute("aria-label", "Analysis note for " + san);
+        const tip = document.createElement("span");
+        tip.id = "move-note-" + i;
+        tip.className = "move-tooltip";
+        tip.setAttribute("role", "tooltip");
+        tip.textContent = note;
+        icon.setAttribute("aria-describedby", tip.id);
+        const positionTip = () => {
+          const anchor = icon.getBoundingClientRect();
+          tip.style.left =
+            Math.max(
+              4,
+              Math.min(anchor.right - tip.offsetWidth, window.innerWidth - tip.offsetWidth - 4),
+            ) + "px";
+          tip.style.top =
+            (anchor.top > tip.offsetHeight + 6
+              ? anchor.top - tip.offsetHeight - 4
+              : anchor.bottom + 4) + "px";
+        };
+        icon.onmouseenter = icon.onfocus = positionTip;
+        cell.append(move, icon, tip);
+        row.append(cell);
+      } else row.append(move);
     });
     moves.scrollTop = index === 0 ? 0 : previousScroll;
     const active = moves.querySelector('[aria-current="step"]');
     if (active) {
-      const top = active.parentElement.offsetTop;
-      const bottom = top + active.parentElement.offsetHeight;
+      const activeRow = active.closest(".move-row");
+      const top = activeRow.offsetTop;
+      const bottom = top + activeRow.offsetHeight;
       if (top < moves.scrollTop) moves.scrollTop = top;
       else if (bottom > moves.scrollTop + moves.clientHeight)
         moves.scrollTop = bottom - moves.clientHeight;
@@ -456,6 +640,7 @@ el("start").onclick = () => {
   root = fen;
   line = [];
   userPlies = [];
+  review = undefined;
   players = "";
   opening = "";
   editing = false;
@@ -483,11 +668,12 @@ try {
     root = seed.root;
     line = seed.line;
     userPlies = seed.userPlies;
+    review = seed.review;
     players = seed.players;
     opening = seed.opening;
     jump(line.length);
   } else if (seed?.pgn) {
-    importGame(seed.pgn);
+    importGame(seed.pgn, seed.notes);
   } else if (seed?.empty) {
     editing = true;
     setup = seed.setup ?? {};

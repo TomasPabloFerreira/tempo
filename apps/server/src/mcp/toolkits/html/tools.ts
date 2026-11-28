@@ -1,3 +1,4 @@
+import { gameReviewNoteGuidance } from "../chess/gameReviewNotes.ts";
 import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import {
   HTML_RENDER_COLUMN_WIDTH,
@@ -21,6 +22,18 @@ const Html = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512_0
 });
 
 const ChessBoard = Schema.Struct({
+  notes: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        ply: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 4096 })),
+        text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1200)),
+      }),
+    )
+      .check(Schema.isMaxLength(128))
+      .annotate({
+        description: `Notas del chat sobre las jugadas de este PGN. El índice 1 corresponde a la primera media jugada. ${gameReviewNoteGuidance}`,
+      }),
+  ),
   empty: Schema.optional(
     Schema.Boolean.annotate({
       description:

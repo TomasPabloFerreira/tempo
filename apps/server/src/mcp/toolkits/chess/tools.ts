@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Tool, Toolkit } from "effect/ai";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { analyzeGame, analyzePosition } from "./leela.ts";
+import { gameReviewNoteGuidance } from "./gameReviewNotes.ts";
 import { recentGames } from "./games.ts";
 
 const Cursor = Schema.Struct({
@@ -52,13 +53,13 @@ const GameScore = Schema.NullOr(
 );
 
 const AnalyzeGame = Tool.make("chess_analyze_game", {
-  description:
-    "Review a complete chess game from one PGN. Analyzes the main line with local Leela Chess Zero. For each ply returns the played move (SAN), engine choice before that move (UCI), and evaluation after it from White’s perspective in centipawns or mate. Null means no score. Compare consecutive scores to identify mistakes. Default: 200 nodes per position.",
+  description: `Analiza el PGN con Leela Chess Zero. Si incluye TempoReviewedPlies, conserva esa cabecera al invocar la herramienta: devuelve solo las jugadas pendientes con su índice absoluto y la evaluación inicial del tramo nuevo. annotatedPgn conserva la partida completa. Para cada media jugada devuelve la jugada realizada (SAN), la mejor opción previa (UCI), su continuación y la evaluación posterior desde la perspectiva de las blancas, en centipeones o mate. Un valor null indica que falta la evaluación. ${gameReviewNoteGuidance} Al crear un tablero con html_render, conserva annotatedPgn en chessBoard.pgn y pasa las notas en chessBoard.notes. Por defecto se usan 200 nodos por posición.`,
   parameters: Schema.Struct({
     pgn: Schema.String.check(Schema.isMaxLength(256 * 1024)),
     nodes: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 100, maximum: 1600 }))),
   }),
   success: Schema.Struct({
+    annotatedPgn: Schema.String,
     nodes: Schema.Int,
     initial: GameScore,
     moves: Schema.Array(
@@ -66,6 +67,7 @@ const AnalyzeGame = Tool.make("chess_analyze_game", {
         ply: Schema.Int,
         played: Schema.String,
         best: Schema.NullOr(Schema.String),
+        continuation: Schema.NullOr(Schema.String),
         after: GameScore,
       }),
     ),

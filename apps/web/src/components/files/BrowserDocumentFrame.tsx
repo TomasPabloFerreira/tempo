@@ -315,6 +315,13 @@ export function HtmlRenderDocument(props: {
         typeof OrchestrationV2RpcSchemas.evaluateBoard.output.Type | "missing" | "unavailable"
       >)
     | undefined;
+  readonly onBoardReview?:
+    | ((input: {
+        root: string;
+        line: string[];
+        start: boolean;
+      }) => Promise<typeof OrchestrationV2RpcSchemas.reviewBoard.output.Type>)
+    | undefined;
   readonly onBoardSave?: ((seed: string, visiblePly: number) => void) | undefined;
   /** Keeps the page's scrollIntoView calls from scrolling the host, for frames inline in the chat. */
   readonly containScroll?: boolean | undefined;
@@ -421,6 +428,33 @@ export function HtmlRenderDocument(props: {
   // reader's next input.
   const pendingEvaluation = useRef<AbortController | null>(null);
   const onFrameMessage = useEffectEvent((frame: HTMLIFrameElement, event: MessageEvent) => {
+    if (event.data?.type === "tempo:board-review") {
+      const { root, line, start, key } = event.data;
+      if (
+        typeof root !== "string" ||
+        !Array.isArray(line) ||
+        line.length > 1024 ||
+        typeof start !== "boolean"
+      )
+        return;
+      const reply = (result: unknown) =>
+        frame.contentWindow?.postMessage({ type: "tempo:board-review-result", key, result }, "*");
+      if (!props.onBoardReview) {
+        reply({ status: "disabled" });
+        return;
+      }
+      if (
+        start &&
+        (document.activeElement !== frame || navigator.userActivation?.isActive === false)
+      ) {
+        reply({ status: "failed" });
+        return;
+      }
+      void props
+        .onBoardReview({ root, line, start })
+        .then(reply, () => reply({ status: "failed" }));
+      return;
+    }
     if (event.data?.type === "tempo:board-evaluate") {
       pendingEvaluation.current?.abort();
       const fen = event.data.fen;

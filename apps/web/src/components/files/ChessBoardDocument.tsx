@@ -2,7 +2,7 @@ import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/co
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { chessBoardPage, injectHtmlRenderBootstrap } from "@t3tools/shared/htmlRender";
-import { useGT } from "gt-react";
+import { useGT, useLocale } from "gt-react";
 import { useRef, useState } from "react";
 
 import { boardEditsKey, BoardEdits, pendingBoardWrite, queueBoardWrite } from "../chat/boardEdits";
@@ -15,6 +15,7 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { useServerConfigs } from "../../state/entities";
 import {
   evaluateBoard,
+  reviewBoard,
   getBoardState,
   orchestrationEnvironment,
   saveBoardState,
@@ -33,6 +34,7 @@ export function ChessBoardDocument(props: {
   threadRef: ScopedThreadRef;
 }) {
   const gt = useGT();
+  const uiLocale = useLocale();
   const { isMobile, setOpen, setOpenMobile } = useSidebar();
   const { src, attachmentId, threadRef } = props;
   const { environmentId, threadId } = threadRef;
@@ -40,6 +42,7 @@ export function ChessBoardDocument(props: {
   const legacyKey = boardEditsKey(environmentId, attachmentId);
   const canSave = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const readState = useStableCallback(useAtomCommand(getBoardState));
+  const requestReview = useAtomCommand(reviewBoard, { reportFailure: false });
   const evaluate = useAtomCommand(evaluateBoard, { reportFailure: false });
   const leelaInstalled = useServerConfigs().get(environmentId)?.leelaInstalled;
   const writeState = useAtomCommand(saveBoardState, { reportFailure: false });
@@ -163,6 +166,24 @@ export function ChessBoardDocument(props: {
                     if (leelaInstalled === false) return "missing";
                     const result = await evaluate({ environmentId, input: { fen } }, { signal });
                     return result._tag === "Success" ? result.value : "unavailable";
+                  }
+            }
+            onBoardReview={
+              preview.url === src || !canSave
+                ? undefined
+                : async (input) => {
+                    if (input.start) await pendingBoardWrite(threadKey);
+                    const result = await requestReview({
+                      environmentId,
+                      input: {
+                        ...input,
+                        threadId,
+                        attachmentId,
+                        ...(input.start ? { uiLocale } : {}),
+                      },
+                    });
+                    if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+                    return result.value;
                   }
             }
             onBoardSave={preview.url !== src && canSave ? save : undefined}
