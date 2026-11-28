@@ -408,6 +408,7 @@ import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { observeResize } from "~/lib/observeResize";
 import { ThreadVisitWatermark } from "./chat/ThreadVisitWatermark";
 import { ChatTerminalDrawers } from "./chat/ChatTerminalDrawers";
+import { BoardReplayOutlet } from "./chat/BoardReplayPanel";
 import { ChatRightPanel } from "./chat/ChatRightPanel";
 import type { RightPanelTabsHandle } from "./RightPanelTabs";
 import { useDraftEnvironmentRouting } from "./chat/useDraftEnvironmentRouting";
@@ -1221,6 +1222,7 @@ export default function ChatView(props: ChatViewProps) {
     !embedded && canMaximizeRightPanel && rightPanelState.maximized === true;
   const inlineRightPanelOwnsTitleBar = rightPanelOpen && !shouldUsePlanSidebarSheet;
   const [threadPanelPopoverHandle] = useState(PopoverCreateHandle);
+  const [boardReplayOutlet, setBoardReplayOutlet] = useState<HTMLDivElement | null>(null);
   const [chatCanvasStore] = useState(createChatCanvasStore);
 
   const latestRunSettled = isLatestRunSettled(activeLatestRun, activeRuntime);
@@ -3639,7 +3641,11 @@ export default function ChatView(props: ChatViewProps) {
           </header>
         )}
 
-        <div className="relative flex min-h-0 min-w-0 flex-1">
+        <div
+          ref={setBoardReplayOutlet}
+          className="peer/replay min-h-0 min-w-0 flex-1 empty:hidden"
+        />
+        <div className="relative flex min-h-0 min-w-0 flex-1 peer-[:not(:empty)]/replay:hidden">
           <ThreadFindCanvas
             findOptions={{
               skills: timelineSkills,
@@ -4328,7 +4334,19 @@ export default function ChatView(props: ChatViewProps) {
           sideChatAvailable={sideChat.available}
           sideChatDisabledReason={sideChatDisabledReason}
         >
-          {rightPanelContent}
+          <BoardReplayOutlet
+            value={
+              rightPanelOpen &&
+              !shouldUsePlanSidebarSheet &&
+              !rightPanelMaximized &&
+              activeRightPanelSurface?.kind === "file" &&
+              activeRightPanelSurface.attachment?.chessBoard
+                ? boardReplayOutlet
+                : null
+            }
+          >
+            {rightPanelContent}
+          </BoardReplayOutlet>
         </ChatRightPanel>
       ) : null}
 

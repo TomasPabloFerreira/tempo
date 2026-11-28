@@ -1,3 +1,4 @@
+import { ChessReviewMarks } from "@t3tools/contracts";
 import { Chess } from "chess.js";
 import * as Schema from "effect/Schema";
 
@@ -14,6 +15,7 @@ const gameState = Schema.Struct({
       entries: Schema.Array(
         Schema.Struct({
           note: Schema.String,
+          marks: Schema.optionalKey(ChessReviewMarks),
           score: Schema.NullOr(
             Schema.Struct({ kind: Schema.Literals(["mate", "cp"]), score: Schema.Int }),
           ),
@@ -115,7 +117,11 @@ export function prepareBoardReview(
   }
   const priorNotes = entries
     .slice(1, reviewedPlies + 1)
-    .flatMap((entry, i) => (entry.note ? [{ ply: i + 1, text: entry.note }] : []));
+    .flatMap((entry, i) =>
+      entry.note
+        ? [{ ply: i + 1, text: entry.note, ...(entry.marks && { marks: entry.marks }) }]
+        : [],
+    );
   if (reviewedPlies === line.length) {
     game.removeHeader("TempoReviewedPlies");
     game.removeHeader("TempoRequestedNodes");

@@ -60,6 +60,7 @@ import {
   type DiscoveredLocalServerList,
   type EditorId,
   type FileManagerRevealKind,
+  ChessReviewMarks,
   type BoardContextRecord,
   type OrchestrationV2Command,
   type GitActionProgressEvent,
@@ -2255,15 +2256,24 @@ export const layerWsRpc = (
             WHERE thread_id=${input.threadId} AND json_extract(payload_json,'$.userMessageId') LIKE ${key + "%"} ORDER BY ordinal DESC LIMIT 1`;
             const savedOutput = previous?.output;
             if (savedOutput) {
+              const [request] = yield* sql<{ pgn: string | null; priorNotes: string | null }>`
+                SELECT json_extract(payload_json, '$.context.records[0].pgn') AS pgn,
+                       json_extract(payload_json, '$.context.records[0].priorNotes') AS priorNotes
+                FROM orchestration_v2_projection_messages WHERE message_id = ${previous.messageId}
+              `;
               const result = yield* Effect.try(() => {
                 const output = JSON.parse(savedOutput);
                 const game = new Chess();
                 game.loadPgn(output.pgn);
                 const headers = game.getHeaders();
                 const moves = game.history();
+                const requestedNodes = Number(
+                  /^\[TempoRequestedNodes "(\d+)"\]$/m.exec(request?.pgn ?? "")?.[1] ?? 200,
+                );
+                const resultNodes = Number(headers.TempoAnalysisNodes ?? 200);
                 if (
-                  input.start &&
-                  (input.rerun || Number(headers.TempoAnalysisNodes ?? 200) !== nodes)
+                  resultNodes !== requestedNodes ||
+                  (input.start && (input.rerun || resultNodes !== nodes))
                 )
                   return null;
                 return headers.TempoAnalysis &&
@@ -2274,10 +2284,6 @@ export const layerWsRpc = (
                   : null;
               }).pipe(Effect.orElseSucceed(() => null));
               if (result && previous) {
-                const [request] = yield* sql<{ priorNotes: string | null }>`
-                  SELECT json_extract(payload_json, '$.context.records[0].priorNotes') AS priorNotes
-                  FROM orchestration_v2_projection_messages WHERE message_id = ${previous.messageId}
-                `;
                 return {
                   ...result,
                   requestId: previous.messageId,
@@ -2348,7 +2354,6 @@ export const layerWsRpc = (
                   pgn: {
                     type: "string",
                     maxLength: 150000,
-                    pattern: `^$|\\[TempoAnalysisNodes "${nodes}"\\]`,
                   },
                   notes: {
                     description: gameReviewNoteGuidance,
@@ -2357,7 +2362,7 @@ export const layerWsRpc = (
                     items: {
                       type: "object",
                       additionalProperties: false,
-                      required: ["ply", "text"],
+                      required: ["ply", "text", "marks"],
                       properties: {
                         ply: {
                           type: "integer",
@@ -2365,6 +2370,9 @@ export const layerWsRpc = (
                           maximum: input.line.length,
                         },
                         text: { type: "string", maxLength: 1200 },
+                        marks: Schema.toJsonSchemaDocument(ChessReviewMarks, {
+                          onExcessProperty: "error",
+                        }).schema,
                       },
                     },
                   },

@@ -1,3 +1,4 @@
+import { ChessReviewMarks } from "./chessReview.ts";
 import { OrchestrationMessageContext } from "./composerContext.ts";
 import { withRecordIdTable } from "./orchestrationV2IdTable.ts";
 import * as DateTime from "effect/DateTime";
@@ -4831,7 +4832,13 @@ export const OrchestrationV2RpcSchemas = {
       requestId: Schema.optionalKey(Schema.String),
       pgn: Schema.optionalKey(Schema.String),
       notes: Schema.optionalKey(
-        Schema.Array(Schema.Struct({ ply: Schema.Int, text: Schema.String })),
+        Schema.Array(
+          Schema.Struct({
+            ply: Schema.Int,
+            text: Schema.String,
+            marks: Schema.optionalKey(ChessReviewMarks),
+          }),
+        ),
       ),
     }),
   },

@@ -588,23 +588,9 @@ main[data-replay] .engine-panel {
   display: none;
 }
 
-.board-area {
-  position: relative;
-}
-#replayCard {
-  position: absolute;
-  z-index: 6;
-  inset-block-start: 0;
-  inset-inline-end: 0;
-  width: min(290px, calc(100% - 42px));
-  max-height: calc(100% - 16px);
-  overflow-y: auto;
-  text-align: start;
-  box-shadow: 0 4px 18px #0004;
-}
-#replayCard.at-bottom {
-  inset-block-start: auto;
-  inset-block-end: 0;
+main[data-replay-host] #replayCard,
+main[data-replay] .move-row .note-icon + .move-tooltip {
+  display: none;
 }
 #evaluationHistory {
   margin-top: auto;
