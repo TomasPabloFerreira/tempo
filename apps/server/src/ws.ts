@@ -1,4 +1,5 @@
 import { Chess, DEFAULT_POSITION } from "chess.js";
+import { narrateBoardNote } from "./htmlRender/narrateBoardNote.ts";
 import { describeBoard, prepareBoardReview } from "./htmlRender/boardState.ts";
 import { finalBoardPosition } from "./htmlRender/boardPosition.ts";
 import {
@@ -2389,6 +2390,7 @@ export const layerWsRpc = (
               }),
           ),
         ),
+        [ORCHESTRATION_V2_WS_METHODS.narrateBoardNote]: narrateBoardNote,
         [ORCHESTRATION_V2_WS_METHODS.evaluateBoard]: ({ fen }) =>
           analyzePosition(fen, 3).pipe(
             Effect.map((result) => result.lines),

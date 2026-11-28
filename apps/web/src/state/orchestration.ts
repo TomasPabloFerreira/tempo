@@ -24,6 +24,11 @@ export const reviewBoard = createEnvironmentRpcCommand(connectionAtomRuntime, {
   tag: ORCHESTRATION_V2_WS_METHODS.reviewBoard,
 });
 
+export const narrateBoardNote = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:orchestration:narrate-board-note",
+  tag: ORCHESTRATION_V2_WS_METHODS.narrateBoardNote,
+});
+
 export const evaluateBoard = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "environment-data:orchestration:evaluate-board",
   tag: ORCHESTRATION_V2_WS_METHODS.evaluateBoard,

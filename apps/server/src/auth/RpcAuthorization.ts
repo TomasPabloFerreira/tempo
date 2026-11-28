@@ -57,6 +57,7 @@ export const RPC_REQUIRED_SCOPES = {
   [ORCHESTRATION_V2_WS_METHODS.getArchivedShellSnapshot]: AuthOrchestrationReadScope,
   [ORCHESTRATION_V2_WS_METHODS.getThreadFamily]: AuthOrchestrationReadScope,
   [ORCHESTRATION_V2_WS_METHODS.reviewBoard]: AuthOrchestrationOperateScope,
+  [ORCHESTRATION_V2_WS_METHODS.narrateBoardNote]: AuthOrchestrationOperateScope,
   [ORCHESTRATION_V2_WS_METHODS.evaluateBoard]: AuthOrchestrationReadScope,
   [ORCHESTRATION_V2_WS_METHODS.getBoardState]: AuthOrchestrationReadScope,
   [ORCHESTRATION_V2_WS_METHODS.saveBoardState]: AuthOrchestrationOperateScope,
