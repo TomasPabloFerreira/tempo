@@ -1,6 +1,17 @@
 export type ChessPlatform = "chess.com" | "lichess";
 
-export interface PublicGame {
+export interface GameCursor {
+  timestamp: number;
+  skip: number;
+}
+
+interface TimedGame {
+  timestamp: number;
+  url: string;
+  pgn: string;
+}
+
+interface PublicGame {
   url: string;
   pgn: string;
 }
@@ -27,19 +38,40 @@ export async function recentGames(
   username: string,
   limit: number,
   signal: AbortSignal,
-): Promise<PublicGame[]> {
-  if (!/^[a-z0-9_-]{1,64}$/i.test(username) || !Number.isInteger(limit) || limit < 1 || limit > 10) {
-    throw new Error("Provide a username and a limit from 1 to 10.");
+  cursor?: GameCursor,
+): Promise<{ games: PublicGame[]; nextCursor?: GameCursor }> {
+  if (!/^[a-z0-9_-]{1,64}$/i.test(username) || !Number.isInteger(limit) || limit < 1 || limit > 50) {
+    throw new Error("Provide a username and a limit from 1 to 50.");
+  }
+  const games: PublicGame[] = [];
+  let boundary = cursor?.timestamp;
+  let consumed = cursor?.skip ?? 0;
+  let skip = consumed;
+  function append(game: TimedGame): GameCursor | undefined {
+    if (cursor && game.timestamp > cursor.timestamp) return;
+    if (cursor && game.timestamp === cursor.timestamp && skip > 0) {
+      skip--;
+      return;
+    }
+    if (games.length === limit) return { timestamp: boundary!, skip: consumed };
+    if (boundary !== game.timestamp) consumed = 0;
+    boundary = game.timestamp;
+    consumed++;
+    games.push({ url: game.url, pgn: game.pgn });
   }
   if (platform === "lichess") {
     const url = new URL(`https://lichess.org/api/games/user/${username}`);
-    url.search = new URLSearchParams({ max: String(limit), pgnInJson: "true", clocks: "true", opening: "true" }).toString();
+    url.search = new URLSearchParams({ max: String(limit + 1 + skip), pgnInJson: "true", clocks: "true", opening: "true" }).toString();
+    if (cursor) url.searchParams.set("until", String(cursor.timestamp + 1));
     const body = await (await request(url, "application/x-ndjson", signal)).text();
-    return body.split(/\r?\n/).filter((line) => line.trim()).slice(0, limit).map((line) => {
+    for (const line of body.trim().split(/\r?\n/)) {
+      if (!line.trim()) continue;
       const game = JSON.parse(line);
       if (typeof game.pgn !== "string" || typeof game.id !== "string") throw new Error("Invalid Lichess game.");
-      return { url: `https://lichess.org/${game.id}`, pgn: game.pgn };
-    });
+      const nextCursor = append({ url: `https://lichess.org/${game.id}`, pgn: game.pgn, timestamp: game.createdAt });
+      if (nextCursor) return { games, nextCursor };
+    }
+    return { games };
   }
   const base = `https://api.chess.com/pub/player/${username.toLowerCase()}/games/`;
   const indexResponse = await request(new URL(base + "archives"), "application/json", signal);
@@ -49,16 +81,17 @@ export async function recentGames(
     if (!month) throw new Error("Invalid Chess.com archive.");
     return month;
   });
-  const games: PublicGame[] = [];
+  const lastMonth = cursor && new Date(cursor.timestamp).toISOString().slice(0, 7).replace("-", "/");
   for (const month of months.sort().reverse()) {
+    if (lastMonth && month > lastMonth) continue;
     const response = await request(new URL(base + month), "application/json", signal);
     const archive = JSON.parse(await response.text());
     const entries: Array<PublicGame & { end_time: number }> = archive.games;
-    for (const game of entries.sort((a, b) => b.end_time - a.end_time)) {
+    for (const game of entries.sort((a, b) => b.end_time - a.end_time || a.url.localeCompare(b.url))) {
       if (typeof game.pgn !== "string" || typeof game.url !== "string") continue;
-      games.push({ url: game.url, pgn: game.pgn });
-      if (games.length === limit) return games;
+      const nextCursor = append({ ...game, timestamp: game.end_time * 1000 });
+      if (nextCursor) return { games, nextCursor };
     }
   }
-  return games;
+  return { games };
 }
