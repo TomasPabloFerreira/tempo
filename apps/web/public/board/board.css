@@ -164,6 +164,7 @@ main {
   overflow-y: auto;
   color: var(--subtle);
 }
+#replay,
 #requestReview {
   width: 100%;
   margin-top: 8px;
@@ -172,6 +173,7 @@ main {
   color: var(--board-ink);
   font-weight: 600;
 }
+#replay:hover,
 #requestReview:not(:disabled):hover {
   background: color-mix(in srgb, var(--board-primary) 90%, var(--board-ink));
 }
@@ -487,4 +489,56 @@ textarea {
     top: auto;
     bottom: 100%;
   }
+}
+
+#replayCard {
+  margin: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius, 10px);
+  color: var(--popover-foreground, var(--ink));
+  background: var(--popover, var(--surface));
+  box-shadow: 0 3px 12px #0002;
+}
+#replayCard header,
+.replay-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+#exitReplay {
+  color: var(--subtle);
+  line-height: 1;
+  font-size: 18px;
+}
+#replayNote {
+  margin: 6px 0 12px;
+  max-height: 22vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+#replayNote:empty {
+  display: none;
+}
+.replay-actions button {
+  background: var(--hover);
+}
+#replayNext {
+  background: var(--board-primary);
+  color: var(--board-ink);
+}
+#replayNext:hover {
+  background: color-mix(in srgb, var(--board-primary) 90%, var(--board-ink));
+}
+#replayCard:not([hidden]) ~ nav,
+#replayCard:not([hidden]) ~ .status {
+  display: none;
+}
+mark.board-reference {
+  padding-inline: 0.15em;
+  border-radius: 0.22em;
+  color: #152024;
+  box-decoration-break: clone;
 }

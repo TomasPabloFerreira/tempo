@@ -34,6 +34,9 @@
             ><label><input id="showVariants" type="checkbox" role="switch" />Show variants</label>
           </div>
           <div id="variations" aria-live="polite">Analysis unavailable</div>
+          <button type="button" id="replay" aria-controls="replayCard" hidden>
+            Replay analysis
+          </button>
           <button type="button" id="requestReview" hidden>Run game analysis</button>
         </section>
         <header class="score-header">
@@ -56,6 +59,19 @@
           </details>
         </header>
         <div id="moves" aria-label="Moves"></div>
+        <section id="replayCard" aria-label="Analysis replay" hidden>
+          <header>
+            <strong id="replayMove" aria-live="polite"></strong>
+            <button type="button" id="exitReplay" aria-label="Exit replay" title="Exit replay">
+              ×
+            </button>
+          </header>
+          <p id="replayNote" aria-live="polite"></p>
+          <div class="replay-actions">
+            <button type="button" id="replayBack">Previous</button>
+            <button type="button" id="replayNext">Next</button>
+          </div>
+        </section>
         <div class="status"><span id="turn"></span><span id="position"></span></div>
         <nav aria-label="Move navigation">
           <button id="first" aria-label="First move" title="First move">

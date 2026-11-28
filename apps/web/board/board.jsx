@@ -4,6 +4,8 @@ import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
 import { Chessboard, ChessboardProvider, SparePiece } from "react-chessboard";
 
+import { noteReferences, renderNote, highlightReferences } from "./noteReferences.js";
+
 const el = (id) => document.getElementById(id);
 const boardRoot = createRoot(el("board"));
 const pieceName = { k: "king", q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn" };
@@ -21,6 +23,9 @@ let players = "",
 
 let userPlies = [];
 let review;
+let replaying = false;
+let previewNote = null;
+const replayEnd = () => Math.min(line.length, (review?.entries.length ?? 1) - 1);
 let initialized = false;
 let playback = null;
 
@@ -56,6 +61,7 @@ function stopPlayback() {
 
 function jump(n, autoplay = false) {
   if (!autoplay || n === line.length) stopPlayback();
+  if (replaying && (n < 1 || n > replayEnd())) replaying = false;
   game = new Chess(root);
   for (const move of line.slice(0, n)) game.move(move);
   index = n;
@@ -95,6 +101,7 @@ function readReview(imported, history, notes) {
 function importGame(pgn, notes = []) {
   const imported = new Chess();
   imported.loadPgn(pgn);
+  replaying = false;
   const headers = imported.getHeaders();
   root = headers.FEN || DEFAULT_POSITION;
   const history = imported.history({ verbose: true });
@@ -110,6 +117,7 @@ function importGame(pgn, notes = []) {
   jump(line.length);
 }
 async function pick(square) {
+  if (replaying) return;
   stopPlayback();
   el("notice").textContent = "";
   if (editing) {
@@ -142,6 +150,7 @@ async function pick(square) {
 }
 function playMove(san) {
   stopPlayback();
+  replaying = false;
   game.move(san);
   if (line[index] !== san) {
     line.splice(index, line.length - index, san);
@@ -325,6 +334,7 @@ function updateEvaluation() {
 }
 
 function render() {
+  previewNote = null;
   updateEvaluation();
   renderBoard();
   renderControls();
@@ -349,6 +359,8 @@ function renderBoard() {
       };
     }
   }
+  const references = replaying ? noteReferences(review.entries[index]?.note ?? "") : previewNote;
+  if (references) highlightReferences(squareStyles, references.targets);
   const highlightedArrow = hoveredArrow ?? focusedArrow;
   const arrows = el("showVariants").checked ? variantArrows : [];
   const options = {
@@ -373,7 +385,7 @@ function renderBoard() {
         ]
       : arrows,
     allowAutoScroll: false,
-    canDragPiece: ({ piece }) => editing || piece.pieceType[0] === game.turn(),
+    canDragPiece: ({ piece }) => !replaying && (editing || piece.pieceType[0] === game.turn()),
     onPieceDrag: ({ square }) => {
       if (editing || !square) return;
       stopPlayback();
@@ -440,7 +452,7 @@ function requestReview(start) {
 function setReviewStatus(status) {
   reviewStatus = status;
   const button = el("requestReview");
-  button.hidden = !reviewKey || status === "disabled";
+  button.hidden = replaying || !reviewKey || status === "disabled";
   button.disabled = status === "running";
   button.textContent =
     status === "running"
@@ -510,8 +522,38 @@ window.addEventListener("message", ({ source, data }) => {
     if (reviewStatus === "running") reviewTimer = setTimeout(() => requestReview(false), 4000);
   }
 });
+function exitReplay() {
+  replaying = false;
+  render();
+  el("replay").focus();
+}
+el("replay").onclick = () => {
+  if (replayEnd() < 1) return;
+  replaying = true;
+  jump(1);
+  el("replayNext").focus();
+};
+el("exitReplay").onclick = exitReplay;
+el("replayBack").onclick = () => jump(index - 1);
+el("replayNext").onclick = () => (index >= replayEnd() ? exitReplay() : jump(index + 1));
+document.addEventListener("keydown", (event) => {
+  if (replaying && event.key === "Escape") exitReplay();
+});
+
 function renderControls() {
   syncReviewButton();
+  setReviewStatus(reviewStatus);
+  el("replay").hidden = replaying || editing || replayEnd() < 1;
+  el("replayCard").hidden = !replaying;
+  if (replaying) {
+    const whiteMoved = game.turn() === "b";
+    const moveNumber = game.moveNumber() - Number(!whiteMoved);
+    el("replayMove").textContent = moveNumber + (whiteMoved ? ". " : "... ") + line[index - 1];
+    renderNote(el("replayNote"), noteReferences(review.entries[index]?.note ?? ""));
+    el("replayNote").scrollTop = 0;
+    el("replayBack").disabled = index <= 1;
+    el("replayNext").textContent = index >= replayEnd() ? "Done" : "Next";
+  }
   el("setupPane").hidden = !editing;
   el("turn").textContent = editing
     ? "Position setup"
@@ -561,7 +603,8 @@ function renderControls() {
         tip.id = "move-note-" + i;
         tip.className = "move-tooltip";
         tip.setAttribute("role", "tooltip");
-        tip.textContent = note;
+        const annotatedNote = noteReferences(note);
+        renderNote(tip, annotatedNote);
         icon.setAttribute("aria-describedby", tip.id);
         const positionTip = () => {
           const anchor = icon.getBoundingClientRect();
@@ -575,7 +618,19 @@ function renderControls() {
               ? anchor.top - tip.offsetHeight - 4
               : anchor.bottom + 4) + "px";
         };
-        icon.onmouseenter = icon.onfocus = positionTip;
+        icon.onmouseenter = icon.onfocus = () => {
+          positionTip();
+          if (!replaying) {
+            previewNote = annotatedNote;
+            renderBoard();
+          }
+        };
+        icon.onmouseleave = icon.onblur = () => {
+          if (previewNote === annotatedNote && !icon.matches(":hover, :focus")) {
+            previewNote = null;
+            renderBoard();
+          }
+        };
         cell.append(move, icon, tip);
         row.append(cell);
       } else row.append(move);
