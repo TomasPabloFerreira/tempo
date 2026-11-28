@@ -40,8 +40,8 @@ export async function recentGames(
   signal: AbortSignal,
   cursor?: GameCursor,
 ): Promise<{ games: PublicGame[]; nextCursor?: GameCursor }> {
-  if (!/^[a-z0-9_-]{1,64}$/i.test(username) || !Number.isInteger(limit) || limit < 1 || limit > 50) {
-    throw new Error("Provide a username and a limit from 1 to 50.");
+  if (!/^[a-z0-9_-]{1,64}$/i.test(username) || !Number.isInteger(limit) || limit < 1 || limit > 20) {
+    throw new Error("Provide a username and a limit from 1 to 20.");
   }
   const games: PublicGame[] = [];
   let boundary = cursor?.timestamp;
