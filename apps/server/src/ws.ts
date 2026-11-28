@@ -1,3 +1,6 @@
+import { describeBoard } from "./htmlRender/boardState.ts";
+import { finalBoardPosition } from "./htmlRender/boardPosition.ts";
+import { htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
 import { GitCommandError, OrchestrationDispatchCommandError } from "@t3tools/contracts";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- A synchronous digest inside the pure provider mapping.
 import * as NodeCrypto from "node:crypto";
@@ -62,6 +65,7 @@ import {
   OrchestrationSearchThreadsError,
   OrchestrationV2SearchThreadError,
   OrchestrationGetTurnDiffError,
+  type OrchestrationV2RpcSchemas,
   ORCHESTRATION_V2_WS_METHODS,
   ORCHESTRATION_PROTOCOL_QUERY_PARAM,
   CLIENT_CAPABILITIES_QUERY_PARAM,
@@ -1586,6 +1590,36 @@ export const layerWsRpc = (
       const serverSelfUpdate = yield* ServerSelfUpdate.ServerSelfUpdate;
       const npmRelease = yield* NpmRelease.NpmRelease;
       const config = yield* ServerConfig.ServerConfig;
+      const boardFiles = yield* FileSystem.FileSystem;
+      const boardPaths = yield* Path.Path;
+      const settledBoardDir = boardPaths.join(config.stateDir, "settled-boards");
+      const findBoardItem = Effect.fn("Tempo.findBoardItem")(function* (
+        threadId: ThreadId,
+        attachmentId: string,
+      ) {
+        const candidates = yield* sql<{ itemId: string; payload: string }>`
+          SELECT item.turn_item_id AS itemId, item.payload_json AS payload
+          FROM orchestration_v2_projection_turn_items AS item
+          JOIN orchestration_v2_projection_threads AS thread ON thread.thread_id = item.thread_id
+          WHERE item.thread_id = ${threadId} AND thread.deleted_at IS NULL
+            AND item.type = 'dynamic_tool' AND item.status = 'completed' AND instr(item.payload_json, ${attachmentId}) > 0
+        `;
+        for (const row of candidates) {
+          const item = JSON.parse(row.payload);
+          const board = htmlRenderFromToolItem(item);
+          if (board?.attachmentId === attachmentId && board.boardBytes) {
+            return { itemId: row.itemId, title: board.title, original: item.input?.chessBoard };
+          }
+        }
+        return yield* new OrchestrationV2GetShellSnapshotError({ message: "Board not found." });
+      });
+      const readSettledBoards = boardFiles.readDirectory(settledBoardDir).pipe(
+        Effect.catchIf(
+          (error) => error.reason._tag === "NotFound",
+          () => Effect.succeed([] as string[]),
+        ),
+        Effect.map((ids) => new Set(ids)),
+      );
       const lifecycleEvents = yield* ServerLifecycleEvents.ServerLifecycleEvents;
       const storageCleanup = yield* StorageCleanup.StorageCleanup;
       const databaseStorage = yield* DatabaseStorage.DatabaseStorage;
@@ -2184,6 +2218,169 @@ export const layerWsRpc = (
               (cause) =>
                 new OrchestrationV2GetShellSnapshotError({
                   message: "Failed to load thread link metadata",
+                  cause,
+                }),
+            ),
+          ),
+        [ORCHESTRATION_V2_WS_METHODS.getBoardState]: Effect.fn("ws.orchestrationV2.getBoardState")(
+          function* ({
+            threadId,
+            attachmentId,
+          }: typeof OrchestrationV2RpcSchemas.getBoardState.input.Type) {
+            const board = yield* findBoardItem(threadId, attachmentId);
+            const [row] = yield* sql<{ text: string }>`
+              SELECT text FROM mcp_app_model_context WHERE thread_id = ${threadId}
+                AND item_id = ${board.itemId} AND server = 'tempo' AND tool = 'chess_board'
+            `;
+            if (!row) return null;
+            return {
+              revision: Number(JSON.parse(row.text).revision),
+              seed: Buffer.from(row.text).toString("base64"),
+            };
+          },
+          Effect.mapError(
+            (cause) =>
+              new OrchestrationV2GetShellSnapshotError({
+                message: "Could not read the board.",
+                cause,
+              }),
+          ),
+        ),
+        [ORCHESTRATION_V2_WS_METHODS.saveBoardState]: Effect.fn(
+          "ws.orchestrationV2.saveBoardState",
+        )(
+          function* (input: typeof OrchestrationV2RpcSchemas.saveBoardState.input.Type) {
+            const board = yield* findBoardItem(input.threadId, input.attachmentId);
+            const state = yield* Effect.try({
+              try: () => describeBoard(input.seed, input.visiblePly, board.original),
+              catch: (cause) =>
+                new OrchestrationV2GetShellSnapshotError({
+                  message: "Invalid board position.",
+                  cause,
+                }),
+            });
+            return yield* sql.withTransaction(
+              Effect.gen(function* () {
+                const [row] = yield* sql<{ text: string }>`
+                SELECT text FROM mcp_app_model_context WHERE thread_id = ${input.threadId}
+                  AND item_id = ${board.itemId} AND server = 'tempo' AND tool = 'chess_board'
+              `;
+                const previous = row ? JSON.parse(row.text) : null;
+                const currentRevision = previous?.revision ?? 0;
+                const contentChanged =
+                  !previous ||
+                  Object.entries(state).some(
+                    ([field, value]) =>
+                      field !== "visiblePly" &&
+                      field !== "visibleFen" &&
+                      JSON.stringify(value) !== JSON.stringify(previous[field]),
+                  );
+                if (contentChanged && input.revision !== currentRevision) {
+                  return yield* new OrchestrationV2GetShellSnapshotError({
+                    message:
+                      "The board changed in another session. Reopen it to load the saved moves.",
+                  });
+                }
+                const revision = currentRevision + Number(contentChanged);
+                const text = JSON.stringify({
+                  title: board.title,
+                  attachmentId: input.attachmentId,
+                  revision,
+                  ...state,
+                });
+                yield* sql`
+                INSERT INTO mcp_app_model_context (thread_id, item_id, server, tool, text, updated_at)
+                VALUES (${input.threadId}, ${board.itemId}, 'tempo', 'chess_board', ${text}, ${new Date().toISOString()})
+                ON CONFLICT(thread_id, item_id) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at
+                WHERE server = 'tempo' AND tool = 'chess_board'
+              `;
+                return { revision, position: state.finalPosition };
+              }),
+            );
+          },
+          Effect.mapError((cause) =>
+            cause instanceof OrchestrationV2GetShellSnapshotError
+              ? cause
+              : new OrchestrationV2GetShellSnapshotError({
+                  message: "Could not save the board.",
+                  cause,
+                }),
+          ),
+        ),
+        [ORCHESTRATION_V2_WS_METHODS.setBoardSettled]: Effect.fn(
+          "ws.orchestrationV2.setBoardSettled",
+        )(
+          function* ({
+            threadId,
+            attachmentId,
+            settled,
+          }: typeof OrchestrationV2RpcSchemas.setBoardSettled.input.Type) {
+            yield* findBoardItem(threadId, attachmentId);
+            const marker = boardPaths.join(settledBoardDir, attachmentId);
+            if (settled) {
+              yield* boardFiles.makeDirectory(settledBoardDir, { recursive: true });
+              yield* boardFiles.writeFileString(marker, "");
+            } else {
+              yield* boardFiles.remove(marker, { force: true });
+            }
+          },
+          Effect.mapError(
+            (cause) =>
+              new OrchestrationV2GetShellSnapshotError({
+                message: "Failed to update board status",
+                cause,
+              }),
+          ),
+        ),
+        [ORCHESTRATION_V2_WS_METHODS.listBoards]: () =>
+          sql<{
+            threadId: ThreadId;
+            threadTitle: string;
+            updatedAt: string;
+            payload: string;
+            savedPosition: string | null;
+          }>`
+            SELECT thread.thread_id AS threadId, thread.title AS threadTitle,
+                   COALESCE(context.updated_at, item.updated_at) AS updatedAt, item.payload_json AS payload,
+                   json_extract(context.text, '$.finalPosition') AS savedPosition
+            FROM orchestration_v2_projection_turn_items AS item
+            JOIN orchestration_v2_projection_threads AS thread ON thread.thread_id = item.thread_id
+            LEFT JOIN mcp_app_model_context AS context ON context.thread_id = item.thread_id
+              AND context.item_id = item.turn_item_id AND context.server = 'tempo' AND context.tool = 'chess_board'
+            WHERE thread.deleted_at IS NULL AND item.type = 'dynamic_tool'
+              AND item.status = 'completed' AND item.payload_json LIKE '%boardBytes%'
+            ORDER BY updatedAt DESC, item.turn_item_id DESC
+          `.pipe(
+            Effect.flatMap((rows) =>
+              readSettledBoards.pipe(
+                Effect.map((settled) => {
+                  const seen = new Set<string>();
+                  return rows.flatMap(({ payload, savedPosition, ...thread }) => {
+                    const item = JSON.parse(payload);
+                    const render = htmlRenderFromToolItem(item);
+                    if (!render?.boardBytes || seen.has(render.attachmentId)) return [];
+                    seen.add(render.attachmentId);
+                    return [
+                      {
+                        ...thread,
+                        attachmentId: render.attachmentId,
+                        title: render.title,
+                        boardBytes: render.boardBytes,
+                        settled: settled.has(render.attachmentId),
+                        boardPosition:
+                          savedPosition ??
+                          render.boardPosition ??
+                          finalBoardPosition(item.input?.chessBoard),
+                      },
+                    ];
+                  });
+                }),
+              ),
+            ),
+            Effect.mapError(
+              (cause) =>
+                new OrchestrationV2GetShellSnapshotError({
+                  message: "Failed to list boards",
                   cause,
                 }),
             ),

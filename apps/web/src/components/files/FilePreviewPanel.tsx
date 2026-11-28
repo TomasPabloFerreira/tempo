@@ -1799,6 +1799,7 @@ function FilePreviewPanelContent({
               sizeBytes={attachment.sizeBytes}
               asset={{ environmentId, attachmentId: attachment.id }}
               htmlRender={attachment.htmlRender === true}
+              chessBoard={attachment.chessBoard === true}
               threadRef={threadRef}
             />
           ) : relativePath && isVideo && absolutePath ? (

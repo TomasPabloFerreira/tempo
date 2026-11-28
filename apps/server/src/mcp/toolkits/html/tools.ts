@@ -20,6 +20,19 @@ const Html = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512_0
   description: "Inline HTML.",
 });
 
+const ChessBoard = Schema.Struct({
+  empty: Schema.optional(
+    Schema.Boolean.annotate({
+      description:
+        'Set true only when explicitly asked for a board without pieces, such as "crear tablero sin piezas", or a free position editor. A request for "un tablero en blanco" starts a standard game.',
+    }),
+  ),
+  pgn: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100_000))),
+}).annotate({
+  description:
+    "Interactive chessboard. Default to {} for a playable game from the starting position. Pass {pgn} for an imported game. Use instead of html or path.",
+});
+
 const HtmlPath = Schema.String.annotate({
   description: "Absolute .html file path.",
 });
@@ -30,6 +43,7 @@ const PAGE_RULES =
 export const HtmlPreviewTool = Tool.make("html_preview", {
   description: `Check an HTML page before html_render. Returns PNG, contentHeight, and console output. ${PAGE_RULES} Theme and layout rules are in html_render.`,
   parameters: Schema.Struct({
+    chessBoard: Schema.optional(ChessBoard),
     path: Schema.optional(HtmlPath),
     html: Schema.optional(Html),
     width: Schema.optional(
@@ -77,8 +91,9 @@ export const HtmlPreviewTool = Tool.make("html_preview", {
 
 // This affects only the caller's thread, not its workspace, so read-only sandboxes and plan mode may use it.
 const HtmlRenderTool = Tool.make(HTML_RENDER_TOOL_NAME, {
-  description: `Show a finished HTML page (chart, diagram, mockup) inline in this thread, above your final reply. Do not announce or restate the page. Frame fits height to ${HTML_RENDER_MAX_FIT_HEIGHT}px. On mobile, content past the given height scrolls. ${HTML_RENDER_LAYOUT_GUIDE} ${HTML_RENDER_THEME_GUIDE}`,
+  description: `Create an interactive chessboard with chessBoard, or show a finished HTML page (chart, diagram, mockup) inline in this thread, above your final reply. Do not announce or restate the page. Frame fits height to ${HTML_RENDER_MAX_FIT_HEIGHT}px. On mobile, content past the given height scrolls. ${HTML_RENDER_LAYOUT_GUIDE} ${HTML_RENDER_THEME_GUIDE}`,
   parameters: Schema.Struct({
+    chessBoard: Schema.optional(ChessBoard),
     path: Schema.optional(HtmlPath),
     html: Schema.optional(Html),
     title: Schema.String.check(
@@ -92,6 +107,8 @@ const HtmlRenderTool = Tool.make(HTML_RENDER_TOOL_NAME, {
   success: Schema.Struct({
     htmlRender: Schema.Struct({
       attachmentId: Schema.String,
+      boardBytes: Schema.optionalKey(Schema.Int),
+      boardPosition: Schema.optionalKey(Schema.NullOr(Schema.String)),
       title: Schema.String,
       height: Schema.Number,
       heights: Schema.optional(Schema.Array(Schema.Tuple([Schema.Int, Schema.Int]))),

@@ -306,6 +306,7 @@ export function HtmlRenderDocument(props: {
   readonly className?: string;
   readonly threadRef?: ScopedThreadRef | undefined;
   readonly onContentHeight?: (height: number) => void;
+  readonly onBoardSave?: ((seed: string, visiblePly: number) => void) | undefined;
   /** Keeps the page's scrollIntoView calls from scrolling the host, for frames inline in the chat. */
   readonly containScroll?: boolean | undefined;
   /** Reports fullscreen changes so virtualized rows can stay mounted. */
@@ -410,6 +411,18 @@ export function HtmlRenderDocument(props: {
   // focus by script, so this blocks opens on load, though not a page that waits for the
   // reader's next input.
   const onFrameMessage = useEffectEvent((frame: HTMLIFrameElement, event: MessageEvent) => {
+    if (event.data?.type === "tempo:board-save" && props.onBoardSave) {
+      const { seed, visiblePly } = event.data;
+      if (
+        typeof seed === "string" &&
+        /^[A-Za-z0-9+/]+={0,2}$/.test(seed) &&
+        Number.isSafeInteger(visiblePly) &&
+        visiblePly >= 0
+      ) {
+        props.onBoardSave(seed, visiblePly);
+      }
+      return;
+    }
     const height = readHtmlRenderContentHeight(event.data);
     if (height !== undefined) {
       props.onContentHeight?.(height);

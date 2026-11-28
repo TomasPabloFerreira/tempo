@@ -2195,6 +2195,30 @@ const WsOrchestrationV2GetThreadFamilyRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS
   error: Schema.Union([OrchestrationV2GetShellSnapshotError, EnvironmentAuthorizationError]),
 });
 
+const WsOrchestrationV2GetBoardStateRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.getBoardState, {
+  payload: OrchestrationV2RpcSchemas.getBoardState.input,
+  success: OrchestrationV2RpcSchemas.getBoardState.output,
+  error: Schema.Union([OrchestrationV2GetShellSnapshotError, EnvironmentAuthorizationError]),
+});
+
+const WsOrchestrationV2SaveBoardStateRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.saveBoardState, {
+  payload: OrchestrationV2RpcSchemas.saveBoardState.input,
+  success: OrchestrationV2RpcSchemas.saveBoardState.output,
+  error: Schema.Union([OrchestrationV2GetShellSnapshotError, EnvironmentAuthorizationError]),
+});
+
+const WsOrchestrationV2SetBoardSettledRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.setBoardSettled, {
+  payload: OrchestrationV2RpcSchemas.setBoardSettled.input,
+  success: OrchestrationV2RpcSchemas.setBoardSettled.output,
+  error: Schema.Union([OrchestrationV2GetShellSnapshotError, EnvironmentAuthorizationError]),
+});
+
+const WsOrchestrationV2ListBoardsRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.listBoards, {
+  payload: OrchestrationV2RpcSchemas.listBoards.input,
+  success: OrchestrationV2RpcSchemas.listBoards.output,
+  error: Schema.Union([OrchestrationV2GetShellSnapshotError, EnvironmentAuthorizationError]),
+});
+
 const WsOrchestrationV2GetThreadTitlesRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.getThreadTitles, {
   payload: OrchestrationV2RpcSchemas.getThreadTitles.input,
   success: OrchestrationV2RpcSchemas.getThreadTitles.output,
@@ -2755,6 +2779,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SearchThreadStreamRpc,
   WsOrchestrationV2GetArchivedShellSnapshotRpc,
   WsOrchestrationV2GetThreadFamilyRpc,
+  WsOrchestrationV2GetBoardStateRpc,
+  WsOrchestrationV2SaveBoardStateRpc,
+  WsOrchestrationV2SetBoardSettledRpc,
+  WsOrchestrationV2ListBoardsRpc,
   WsOrchestrationV2GetThreadTitlesRpc,
   WsOrchestrationV2GetThreadLinkMetadataRpc,
   WsOrchestrationV2GetWorktreeThreadIdsRpc,

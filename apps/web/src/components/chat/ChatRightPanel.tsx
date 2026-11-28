@@ -27,9 +27,12 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
     layoutControls,
     ...tabs
   } = props;
+  const activeSurface = tabs.surfaces.find((surface) => surface.id === tabs.activeSurfaceId);
+  const isBoard = activeSurface?.kind === "file" && activeSurface.attachment?.chessBoard;
   const inlineSize = usePreviewPanelInlineSize({
     container: workspaceLayoutElement,
-    widthStorageKey,
+    widthStorageKey: isBoard ? widthStorageKey + ":board" : widthStorageKey,
+    preferWidePanel: isBoard,
   });
   if (!sheet) {
     return <RightPanelTabs {...tabs} mode="inline" maximized={maximized} inlineSize={inlineSize} />;

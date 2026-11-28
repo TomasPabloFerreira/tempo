@@ -13,6 +13,7 @@ export const RESIZABLE_WIDTH_PROPERTY = "--resizable-width";
 export interface UseResizableWidthOptions {
   readonly storageKey: string;
   readonly defaultWidth: number;
+  readonly relativeToWidth?: number | undefined;
   readonly minWidth: number;
   readonly maxWidth: number;
   readonly edge: "left" | "right";
@@ -33,7 +34,7 @@ export function useResizableWidth(options: UseResizableWidthOptions): {
   readonly setWidth: (width: number) => void;
   readonly handlers: ResizableWidthHandlers;
 } {
-  const { storageKey, defaultWidth, minWidth, maxWidth, edge } = options;
+  const { storageKey, defaultWidth, minWidth, maxWidth, edge, relativeToWidth } = options;
 
   const clamp = (value: number): number => {
     if (!Number.isFinite(value)) return defaultWidth;
@@ -44,7 +45,8 @@ export function useResizableWidth(options: UseResizableWidthOptions): {
     if (typeof window === "undefined") return null;
     try {
       const stored = getLocalStorageItem(storageKey, WidthSchema);
-      return stored === null ? null : clamp(stored);
+      if (stored !== null && relativeToWidth && stored > 1) return stored / window.innerWidth;
+      return stored === null || relativeToWidth ? stored : clamp(stored);
     } catch (error) {
       console.error("Could not read persisted panel width.", error);
       return null;
@@ -55,16 +57,22 @@ export function useResizableWidth(options: UseResizableWidthOptions): {
     setWidthState({ storageKey, width: readWidth() });
   }
 
-  const clampedWidth = clamp(widthState.width ?? defaultWidth);
+  const savedWidth = widthState.width;
+  const clampedWidth = clamp(
+    savedWidth !== null && relativeToWidth
+      ? Math.round(savedWidth * relativeToWidth)
+      : (savedWidth ?? defaultWidth),
+  );
   const restoreWidth = useStableCallback((host: HTMLElement | null) => {
     host?.style.setProperty(RESIZABLE_WIDTH_PROPERTY, `${clampedWidth}px`);
   });
 
   const commitWidth = (nextStorageKey: string, nextWidth: number) => {
     // Resizing remains usable for this session when browser storage is unavailable.
-    setWidthState({ storageKey: nextStorageKey, width: nextWidth });
+    const storedWidth = nextWidth / (relativeToWidth ?? 1);
+    setWidthState({ storageKey: nextStorageKey, width: storedWidth });
     try {
-      setLocalStorageItem(nextStorageKey, nextWidth, WidthSchema);
+      setLocalStorageItem(nextStorageKey, storedWidth, WidthSchema);
     } catch (error) {
       console.error("Could not persist panel width.", error);
     }

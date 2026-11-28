@@ -50,6 +50,7 @@ export interface ChatFileAttachment extends ContractChatFileAttachment {
   readonly previewUrl?: string;
   readonly downloadable?: boolean;
   readonly htmlRender?: boolean;
+  readonly chessBoard?: boolean;
 }
 
 // Render unknown attachment contracts as inert rows so newer servers cannot crash older clients.
