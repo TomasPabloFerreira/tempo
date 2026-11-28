@@ -61,8 +61,8 @@ const SERVICE = {
   supported: true,
   installed: true,
   current: true,
-  unitPath: "/home/me/.config/systemd/user/t3code.service",
-  logPath: "/home/me/.t3/userdata/logs/boot-service.log",
+  unitPath: "/home/me/.config/systemd/user/tempo.service",
+  logPath: "/home/me/.tempo/userdata/logs/boot-service.log",
 } as const;
 
 it.each([
@@ -206,7 +206,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
     },
     {
       label: "a route turns off with no service to run",
-      prints: ["Run `t3 --base-dir <baseDir>` to use T3 Code here."],
+      prints: ["Run `t3 --base-dir <baseDir>` to use Tempo here."],
       installed: false,
       env: "T3CODE_LAN=true\n",
       args: ["--no-lan"],
