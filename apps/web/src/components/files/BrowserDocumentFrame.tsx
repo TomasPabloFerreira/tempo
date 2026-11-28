@@ -413,8 +413,12 @@ export function HtmlRenderDocument(props: {
   const onFrameMessage = useEffectEvent((frame: HTMLIFrameElement, event: MessageEvent) => {
     if (event.data?.type === "tempo:board-save" && props.onBoardSave) {
       const { seed, visiblePly } = event.data;
-      if (typeof seed === "string" && /^[A-Za-z0-9+/]+={0,2}$/.test(seed) &&
-          Number.isSafeInteger(visiblePly) && visiblePly >= 0) {
+      if (
+        typeof seed === "string" &&
+        /^[A-Za-z0-9+/]+={0,2}$/.test(seed) &&
+        Number.isSafeInteger(visiblePly) &&
+        visiblePly >= 0
+      ) {
         props.onBoardSave(seed, visiblePly);
       }
       return;

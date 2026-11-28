@@ -16,8 +16,10 @@ export function pendingBoardWrite(threadKey: string) {
 export function queueBoardWrite(threadKey: string, write: () => Promise<void>) {
   const next = (pendingWrites.get(threadKey) ?? Promise.resolve()).catch(() => {}).then(write);
   pendingWrites.set(threadKey, next);
-  void next.finally(() => {
-    if (pendingWrites.get(threadKey) === next) pendingWrites.delete(threadKey);
-  }).catch(() => {});
+  void next
+    .finally(() => {
+      if (pendingWrites.get(threadKey) === next) pendingWrites.delete(threadKey);
+    })
+    .catch(() => {});
   return next;
 }

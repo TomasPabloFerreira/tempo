@@ -44,7 +44,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
   return (
     <>
       <div className="relative min-w-0 px-1 py-0.5">
-        <MessageAuthorHeading>Tempo</MessageAuthorHeading>
+        <MessageAuthorHeading>{gt("Tempo")}</MessageAuthorHeading>
         <div data-thread-find-text="true">
           <AssistantCitationSource
             messageId={row.message.id}
@@ -101,10 +101,11 @@ export function SentMessageTimelineRow({
   row: Extract<TimelineRow, { kind: "sent-message" }>;
 }) {
   const ctx = use(TimelineRowCtx);
+  const gt = useGT();
 
   return (
     <div className="min-w-0 px-1 py-0.5">
-      <MessageAuthorHeading>Tempo</MessageAuthorHeading>
+      <MessageAuthorHeading>{gt("Tempo")}</MessageAuthorHeading>
       {/* Sent messages have no message id; citations name their turn item instead. */}
       <AssistantCitationSource
         messageId={MessageId.make(row.id)}
@@ -355,10 +356,25 @@ export function ProposedPlanTimelineRow({
 
 const boardPreviewClass = "size-24 shrink-0 overflow-hidden";
 
-function SavedBoardThumbnail({ environmentId, attachmentId, initialPosition }: { environmentId: EnvironmentId; attachmentId: string; initialPosition?: string | null | undefined }) {
+function SavedBoardThumbnail({
+  environmentId,
+  attachmentId,
+  initialPosition,
+}: {
+  environmentId: EnvironmentId;
+  attachmentId: string;
+  initialPosition?: string | null | undefined;
+}) {
   const boards = useEnvironmentQuery(orchestrationEnvironment.boards({ environmentId, input: {} }));
   const board = boards.data?.find((entry) => entry.attachmentId === attachmentId);
-  return <BoardThumbnail environmentId={environmentId} attachmentId={attachmentId} position={board?.boardPosition ?? initialPosition} className={boardPreviewClass} />;
+  return (
+    <BoardThumbnail
+      environmentId={environmentId}
+      attachmentId={attachmentId}
+      position={board?.boardPosition ?? initialPosition}
+      className={boardPreviewClass}
+    />
+  );
 }
 
 export function HtmlRenderTimelineRow({
@@ -380,12 +396,17 @@ export function HtmlRenderTimelineRow({
         onClick={() => openChessBoard(threadRef, { attachmentId, title, boardBytes })}
       >
         <span aria-hidden="true" className="shrink-0">
-          <SavedBoardThumbnail environmentId={threadRef.environmentId} attachmentId={attachmentId} initialPosition={boardPosition} />
+          <SavedBoardThumbnail
+            environmentId={threadRef.environmentId}
+            attachmentId={attachmentId}
+            initialPosition={boardPosition}
+          />
         </span>
         <span className="flex min-w-0 flex-col gap-1.5">
           <span className="line-clamp-2 text-sm leading-snug font-semibold">{title}</span>
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <T>Open board</T><ArrowRightIcon aria-hidden="true" className="size-3.5" />
+            <T>Open board</T>
+            <ArrowRightIcon aria-hidden="true" className="size-3.5" />
           </span>
         </span>
       </button>

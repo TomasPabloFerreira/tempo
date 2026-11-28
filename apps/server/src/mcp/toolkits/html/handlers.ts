@@ -30,8 +30,15 @@ const pageSource = Effect.fn("HtmlToolkit.pageSource")(function* (input: {
   readonly path?: string | undefined;
 }) {
   if (input.chessBoard !== undefined) {
-    if (input.html !== undefined || input.path !== undefined || (input.chessBoard.empty && input.chessBoard.pgn !== undefined)) {
-      return yield* new OrchestratorMcpFailure({ code: "invalid_request", message: "Choose one board source: a new game, an empty position, or a PGN." });
+    if (
+      input.html !== undefined ||
+      input.path !== undefined ||
+      (input.chessBoard.empty && input.chessBoard.pgn !== undefined)
+    ) {
+      return yield* new OrchestratorMcpFailure({
+        code: "invalid_request",
+        message: "Choose one board source: a new game, an empty position, or a PGN.",
+      });
     }
     return { chessBoard: input.chessBoard } satisfies HtmlRender.HtmlRenderSource;
   }

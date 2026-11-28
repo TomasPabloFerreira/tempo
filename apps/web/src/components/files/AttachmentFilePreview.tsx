@@ -354,7 +354,12 @@ export function AttachmentFilePreview(props: {
       />
     </Suspense>
   ) : props.chessBoard && kind === "html" && props.threadRef && attachmentId ? (
-    <ChessBoardDocument src={url} title={props.name} threadRef={props.threadRef} attachmentId={attachmentId} />
+    <ChessBoardDocument
+      src={url}
+      title={props.name}
+      threadRef={props.threadRef}
+      attachmentId={attachmentId}
+    />
   ) : kind === "pdf" || kind === "html" ? (
     <BrowserDocumentFrame
       src={url}

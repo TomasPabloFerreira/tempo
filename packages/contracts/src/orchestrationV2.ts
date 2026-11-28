@@ -4811,8 +4811,11 @@ export const OrchestrationV2RpcSchemas = {
   },
   saveBoardState: {
     input: Schema.Struct({
-      threadId: ThreadId, attachmentId: Schema.String, revision: NonNegativeInt,
-      seed: Schema.String.check(Schema.isMaxLength(256 * 1024)), visiblePly: NonNegativeInt,
+      threadId: ThreadId,
+      attachmentId: Schema.String,
+      revision: NonNegativeInt,
+      seed: Schema.String.check(Schema.isMaxLength(256 * 1024)),
+      visiblePly: NonNegativeInt,
     }),
     output: Schema.Struct({ revision: NonNegativeInt, position: Schema.String }),
   },
@@ -4826,16 +4829,18 @@ export const OrchestrationV2RpcSchemas = {
   },
   listBoards: {
     input: Schema.Struct({}),
-    output: Schema.Array(Schema.Struct({
-      threadId: ThreadId,
-      threadTitle: Schema.String,
-      attachmentId: Schema.String,
-      title: Schema.String,
-      settled: Schema.optionalKey(Schema.Boolean),
-      boardBytes: Schema.Int,
-      boardPosition: Schema.optionalKey(Schema.NullOr(Schema.String)),
-      updatedAt: Schema.String,
-    })),
+    output: Schema.Array(
+      Schema.Struct({
+        threadId: ThreadId,
+        threadTitle: Schema.String,
+        attachmentId: Schema.String,
+        title: Schema.String,
+        settled: Schema.optionalKey(Schema.Boolean),
+        boardBytes: Schema.Int,
+        boardPosition: Schema.optionalKey(Schema.NullOr(Schema.String)),
+        updatedAt: Schema.String,
+      }),
+    ),
   },
   getThreadTitles: {
     input: OrchestrationV2GetThreadTitlesInput,

@@ -21,11 +21,17 @@ const Html = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512_0
 });
 
 const ChessBoard = Schema.Struct({
-  empty: Schema.optional(Schema.Boolean.annotate({
-    description: 'Set true only when explicitly asked for a board without pieces, such as "crear tablero sin piezas", or a free position editor. A request for "un tablero en blanco" starts a standard game.',
-  })),
+  empty: Schema.optional(
+    Schema.Boolean.annotate({
+      description:
+        'Set true only when explicitly asked for a board without pieces, such as "crear tablero sin piezas", or a free position editor. A request for "un tablero en blanco" starts a standard game.',
+    }),
+  ),
   pgn: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100_000))),
-}).annotate({ description: "Interactive chessboard. Default to {} for a playable game from the starting position. Pass {pgn} for an imported game. Use instead of html or path." });
+}).annotate({
+  description:
+    "Interactive chessboard. Default to {} for a playable game from the starting position. Pass {pgn} for an imported game. Use instead of html or path.",
+});
 
 const HtmlPath = Schema.String.annotate({
   description: "Absolute .html file path.",

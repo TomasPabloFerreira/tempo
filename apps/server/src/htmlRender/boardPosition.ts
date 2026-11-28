@@ -12,5 +12,7 @@ export function finalBoardPosition(seed: unknown): string | null {
       return null;
     }
   }
-  return "empty" in seed && seed.empty === true ? "8/8/8/8/8/8/8/8" : DEFAULT_POSITION.split(" ")[0]!;
+  return "empty" in seed && seed.empty === true
+    ? "8/8/8/8/8/8/8/8"
+    : DEFAULT_POSITION.split(" ")[0]!;
 }

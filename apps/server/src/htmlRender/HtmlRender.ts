@@ -164,7 +164,10 @@ export interface ChessBoardSource {
   readonly pgn?: string | undefined;
 }
 
-export type HtmlRenderSource = { readonly chessBoard: ChessBoardSource } | { readonly html: string } | { readonly path: string };
+export type HtmlRenderSource =
+  | { readonly chessBoard: ChessBoardSource }
+  | { readonly html: string }
+  | { readonly path: string };
 
 export interface HtmlPreview {
   readonly png: string;
@@ -528,21 +531,21 @@ const make = Effect.gen(function* () {
     return HTML_DOCUMENT_START.test(html) ? html : yield* unreadable;
   });
 
-  const readSource = (input: HtmlRenderSource) =>
-    Effect.gen(function* () {
-      if ("path" in input) return yield* readPageFile(input.path);
-      if ("html" in input) return input.html;
-      const root = config.staticDir ?? path.resolve(import.meta.dirname, "../../../web/public");
-      const read = (name: string) => fileSystem.readFileString(path.join(root, "board", name)).pipe(
-        Effect.mapError((cause) => new HtmlRenderFileError({ path: name, cause })),
-      );
-      const [page, style, script] = yield* Effect.all(
-        [read("index.html"), read("board.css"), read("board.js")],
-        { concurrency: 4 },
-      );
-      const encoded = Buffer.from(JSON.stringify(input.chessBoard), "utf8").toString("base64");
-      return chessBoardPage(page, style, script, encoded);
-    });
+  const readSource = Effect.fn("HtmlRender.readSource")(function* (input: HtmlRenderSource) {
+    if ("path" in input) return yield* readPageFile(input.path);
+    if ("html" in input) return input.html;
+    const root = config.staticDir ?? path.resolve(import.meta.dirname, "../../../web/public");
+    const read = (name: string) =>
+      fileSystem
+        .readFileString(path.join(root, "board", name))
+        .pipe(Effect.mapError((cause) => new HtmlRenderFileError({ path: name, cause })));
+    const [page, style, script] = yield* Effect.all(
+      [read("index.html"), read("board.css"), read("board.js")],
+      { concurrency: 4 },
+    );
+    const encoded = Buffer.from(JSON.stringify(input.chessBoard), "utf8").toString("base64");
+    return chessBoardPage(page, style, script, encoded);
+  });
 
   // The bootstrap goes in first so its head scan never runs over inlined image data.
   const inline = (html: string) =>
@@ -580,7 +583,12 @@ const make = Effect.gen(function* () {
     }
     const baseReference: HtmlRenderReference = {
       attachmentId,
-      ...("chessBoard" in input ? { boardBytes: Buffer.byteLength(html), boardPosition: finalBoardPosition(input.chessBoard) } : {}),
+      ...("chessBoard" in input
+        ? {
+            boardBytes: Buffer.byteLength(html),
+            boardPosition: finalBoardPosition(input.chessBoard),
+          }
+        : {}),
       title: input.title.trim().slice(0, HTML_RENDER_MAX_TITLE_LENGTH) || "HTML",
       height: clampHtmlRenderHeight(input.height),
     };

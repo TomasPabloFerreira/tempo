@@ -1,39 +1,88 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Board · Tempo</title>
-<link rel="stylesheet" href="./board.css">
-</head>
-<body>
-<main>
-  <div class="board-area"><div id="board" role="group" aria-label="Board"></div></div>
-  <section class="controls" aria-label="Board controls">
-    <header class="score-header">
-      <div><strong id="scoreTitle">Moves</strong><p id="players"></p></div>
-      <details id="actions"><summary aria-label="Board options" title="Board options">···</summary>
-        <div class="actions-menu">
-          <button id="flip">Flip board</button>
-          <details id="importer"><summary>Import PGN</summary><div class="import-form"><textarea id="pgn" aria-label="Game PGN" placeholder="1. e4 e5 2. Nf3…"></textarea><button id="load">Load game</button></div></details>
-        </div>
-      </details>
-    </header>
-    <div id="moves" aria-label="Moves"></div>
-    <div class="status"><span id="turn"></span><span id="position"></span></div>
-    <nav aria-label="Move navigation">
-      <button id="first" aria-label="First move" title="First move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14 M17 5l-7 7 7 7"/></svg></button>
-      <button id="back" aria-label="Previous move" title="Previous move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-      <button id="play" aria-label="Play" title="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="play-icon" d="m7 4 12 8-12 8z"/><path class="pause-icon" d="M7 4h4v16H7z M14 4h4v16h-4z"/></svg></button>
-      <button id="next" aria-label="Next move" title="Next move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
-      <button id="last" aria-label="Last move" title="Last move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14 M7 5l7 7-7 7"/></svg></button>
-    </nav>
-    <section id="setupPane" hidden aria-label="Edit position">
-      <div id="palette"></div>
-      <div class="setup-actions"><button id="erase">Remove piece</button><label>Side to move <select id="color"><option value="w">White</option><option value="b">Black</option></select></label><button id="start">Play from here</button></div>
-    </section>
-    <p id="notice" role="status"></p>
-  </section>
-</main>
-<dialog id="promotion"><form method="dialog"><label>Promotion <select id="promoteTo"><option value="q">Queen</option><option value="r">Rook</option><option value="b">Bishop</option><option value="n">Knight</option></select></label><button value="accept">Promote</button><button value="cancel">Cancel</button></form></dialog>
-<script id="initial" type="application/json">null</script><script type="module" src="./board.js"></script>
-</body></html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Board · Tempo</title>
+    <link rel="stylesheet" href="./board.css" />
+  </head>
+  <body>
+    <main>
+      <div class="board-area"><div id="board" role="group" aria-label="Board"></div></div>
+      <section class="controls" aria-label="Board controls">
+        <header class="score-header">
+          <div>
+            <strong id="scoreTitle">Moves</strong>
+            <p id="players"></p>
+          </div>
+          <details id="actions">
+            <summary aria-label="Board options" title="Board options">···</summary>
+            <div class="actions-menu">
+              <button id="flip">Flip board</button>
+              <details id="importer">
+                <summary>Import PGN</summary>
+                <div class="import-form">
+                  <textarea id="pgn" aria-label="Game PGN" placeholder="1. e4 e5 2. Nf3…"></textarea
+                  ><button id="load">Load game</button>
+                </div>
+              </details>
+            </div>
+          </details>
+        </header>
+        <div id="moves" aria-label="Moves"></div>
+        <div class="status"><span id="turn"></span><span id="position"></span></div>
+        <nav aria-label="Move navigation">
+          <button id="first" aria-label="First move" title="First move">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14 M17 5l-7 7 7 7" /></svg>
+          </button>
+          <button id="back" aria-label="Previous move" title="Previous move">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+          </button>
+          <button id="play" aria-label="Play" title="Play">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path class="play-icon" d="m7 4 12 8-12 8z" />
+              <path class="pause-icon" d="M7 4h4v16H7z M14 4h4v16h-4z" />
+            </svg>
+          </button>
+          <button id="next" aria-label="Next move" title="Next move">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+          </button>
+          <button id="last" aria-label="Last move" title="Last move">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14 M7 5l7 7-7 7" /></svg>
+          </button>
+        </nav>
+        <section id="setupPane" hidden aria-label="Edit position">
+          <div id="palette"></div>
+          <div class="setup-actions">
+            <button id="erase">Remove piece</button
+            ><label
+              >Side to move
+              <select id="color">
+                <option value="w">White</option>
+                <option value="b">Black</option>
+              </select></label
+            ><button id="start">Play from here</button>
+          </div>
+        </section>
+        <p id="notice" role="status"></p>
+      </section>
+    </main>
+    <dialog id="promotion">
+      <form method="dialog">
+        <label
+          >Promotion
+          <select id="promoteTo">
+            <option value="q">Queen</option>
+            <option value="r">Rook</option>
+            <option value="b">Bishop</option>
+            <option value="n">Knight</option>
+          </select></label
+        ><button value="accept">Promote</button><button value="cancel">Cancel</button>
+      </form>
+    </dialog>
+    <script id="initial" type="application/json">
+      null
+    </script>
+    <script type="module" src="./board.js"></script>
+  </body>
+</html>

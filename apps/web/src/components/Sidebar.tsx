@@ -3132,12 +3132,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           <SidebarGroup className="z-[1]">
             <Link
               to="/boards"
-              onClick={() => { if (isMobile) setOpenMobile(false); }}
+              onClick={() => {
+                if (isMobile) setOpenMobile(false);
+              }}
               activeProps={{ className: "bg-sidebar-row-hover text-sidebar-foreground" }}
               className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
             >
-              <span aria-hidden="true" className="w-4 text-center">♞</span>
-              Boards
+              <span aria-hidden="true" className="w-4 text-center">
+                ♞
+              </span>
+              <T>Boards</T>
             </Link>
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
