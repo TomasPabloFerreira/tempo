@@ -1,3 +1,4 @@
+import { ChessReviewMarks } from "./chessReview.ts";
 import { OrchestrationMessageContext } from "./composerContext.ts";
 import { withRecordIdTable } from "./orchestrationV2IdTable.ts";
 import * as DateTime from "effect/DateTime";
@@ -4116,6 +4117,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   searchThreadStream: "orchestration.searchThreadStream",
   getArchivedShellSnapshot: "orchestration.getArchivedShellSnapshot",
   getThreadFamily: "orchestration.getThreadFamily",
+  reviewBoard: "orchestration.reviewBoard",
   evaluateBoard: "orchestration.evaluateBoard",
   getBoardState: "orchestration.getBoardState",
   saveBoardState: "orchestration.saveBoardState",
@@ -4805,6 +4807,40 @@ export const OrchestrationV2RpcSchemas = {
   getThreadFamily: {
     input: OrchestrationV2GetThreadFamilyInput,
     output: OrchestrationV2ThreadFamily,
+  },
+  reviewBoard: {
+    input: Schema.Struct({
+      rerun: Schema.optional(Schema.Boolean),
+      nodes: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 100, maximum: 1600 }))),
+      uiLocale: Schema.optional(
+        Schema.String.check(
+          Schema.isPattern(/^[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{1,8})*$/),
+          Schema.isMaxLength(64),
+        ),
+      ),
+      threadId: ThreadId,
+      attachmentId: Schema.String,
+      root: Schema.String.check(Schema.isMaxLength(128)),
+      line: Schema.Array(Schema.String.check(Schema.isMaxLength(16))).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(1024),
+      ),
+      start: Schema.Boolean,
+    }),
+    output: Schema.Struct({
+      status: Schema.Literals(["idle", "running", "complete", "failed"]),
+      requestId: Schema.optionalKey(Schema.String),
+      pgn: Schema.optionalKey(Schema.String),
+      notes: Schema.optionalKey(
+        Schema.Array(
+          Schema.Struct({
+            ply: Schema.Int,
+            text: Schema.String,
+            marks: Schema.optionalKey(ChessReviewMarks),
+          }),
+        ),
+      ),
+    }),
   },
   evaluateBoard: {
     input: Schema.Struct({ fen: Schema.String.check(Schema.isMaxLength(128)) }),

@@ -1,3 +1,4 @@
+import { ChessReviewMarks } from "./chessReview.ts";
 import * as Schema from "effect/Schema";
 
 import { SnapShotSource } from "./chatAttachment.ts";
@@ -28,6 +29,7 @@ export const COMPOSER_CONTEXT_KINDS = [
   "mention",
   "skill",
   "thread",
+  "board",
   "environment",
   "response",
 ] as const;
@@ -209,6 +211,25 @@ export const SkillContextRecord = Schema.Struct({
 });
 export type SkillContextRecord = typeof SkillContextRecord.Type;
 
+export const BoardContextRecord = Schema.Struct({
+  ...recordBase,
+  kind: Schema.Literal("board"),
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  attachmentId: ContextAttachmentId,
+  pgn: BoundedString(64_000),
+  priorNotes: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        ply: PositiveInt,
+        text: Schema.String,
+        marks: Schema.optionalKey(ChessReviewMarks),
+      }),
+    ).check(Schema.isMaxLength(1024)),
+  ),
+});
+export type BoardContextRecord = typeof BoardContextRecord.Type;
+
 export const ThreadContextRecord = Schema.Struct({
   ...recordBase,
   kind: Schema.Literal("thread"),
@@ -284,6 +305,7 @@ export const KnownComposerContextRecord = Schema.Union([
   MentionContextRecord,
   SkillContextRecord,
   ThreadContextRecord,
+  BoardContextRecord,
   EnvironmentContextRecord,
   ResponseContextRecord,
 ]);

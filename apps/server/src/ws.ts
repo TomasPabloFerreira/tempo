@@ -1,10 +1,17 @@
-import { describeBoard } from "./htmlRender/boardState.ts";
+import { Chess, DEFAULT_POSITION } from "chess.js";
+import { describeBoard, prepareBoardReview } from "./htmlRender/boardState.ts";
 import { finalBoardPosition } from "./htmlRender/boardPosition.ts";
+import {
+  formatComposerContextReference,
+  sanitizeComposerContextLabel,
+  toKindScopedComposerContextId,
+} from "@t3tools/shared/composerContextReferences";
 import { htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
 import { GitCommandError, OrchestrationDispatchCommandError } from "@t3tools/contracts";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- A synchronous digest inside the pure provider mapping.
 import * as NodeCrypto from "node:crypto";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
+import { gameReviewNoteGuidance } from "./mcp/toolkits/chess/gameReviewNotes.ts";
 import { resolveLeela, analyzePosition } from "./mcp/toolkits/chess/leela.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
@@ -53,10 +60,12 @@ import {
   type DiscoveredLocalServerList,
   type EditorId,
   type FileManagerRevealKind,
+  ChessReviewMarks,
+  type BoardContextRecord,
   type OrchestrationV2Command,
   type GitActionProgressEvent,
   type GitManagerServiceError,
-  type MessageId,
+  MessageId,
   type AcpRegistryDeleteSessionInput,
   type AcpRegistryDisableProviderInput,
   type AcpRegistryListProvidersInput,
@@ -2224,6 +2233,162 @@ export const layerWsRpc = (
                 }),
             ),
           ),
+        [ORCHESTRATION_V2_WS_METHODS.reviewBoard]: Effect.fn("ws.orchestrationV2.reviewBoard")(
+          function* (input: typeof OrchestrationV2RpcSchemas.reviewBoard.input.Type) {
+            const board = yield* findBoardItem(input.threadId, input.attachmentId);
+            const nodes = input.nodes ?? 200;
+            const key =
+              "board-review:" +
+              NodeCrypto.createHash("sha256")
+                .update(
+                  JSON.stringify([input.threadId, input.attachmentId, input.root, input.line]),
+                )
+                .digest("hex") +
+              ":";
+            const [previous] = yield* sql<{
+              status: string;
+              output: string | null;
+              messageId: string;
+              requested: string;
+              ordinal: number;
+            }>`
+            SELECT status, json_extract(payload_json,'$.output.value') AS output, json_extract(payload_json,'$.userMessageId') AS messageId, requested_at AS requested, ordinal FROM orchestration_v2_projection_runs
+            WHERE thread_id=${input.threadId} AND json_extract(payload_json,'$.userMessageId') LIKE ${key + "%"} ORDER BY ordinal DESC LIMIT 1`;
+            const savedOutput = previous?.output;
+            if (savedOutput) {
+              const [request] = yield* sql<{ pgn: string | null; priorNotes: string | null }>`
+                SELECT json_extract(payload_json, '$.context.records[0].pgn') AS pgn,
+                       json_extract(payload_json, '$.context.records[0].priorNotes') AS priorNotes
+                FROM orchestration_v2_projection_messages WHERE message_id = ${previous.messageId}
+              `;
+              const result = yield* Effect.try(() => {
+                const output = JSON.parse(savedOutput);
+                const game = new Chess();
+                game.loadPgn(output.pgn);
+                const headers = game.getHeaders();
+                const moves = game.history();
+                const requestedNodes = Number(
+                  /^\[TempoRequestedNodes "(\d+)"\]$/m.exec(request?.pgn ?? "")?.[1] ?? 200,
+                );
+                const resultNodes = Number(headers.TempoAnalysisNodes ?? 200);
+                if (
+                  resultNodes !== requestedNodes ||
+                  (input.start && (input.rerun || resultNodes !== nodes))
+                )
+                  return null;
+                return headers.TempoAnalysis &&
+                  (headers.FEN || DEFAULT_POSITION) === input.root &&
+                  moves.length === input.line.length &&
+                  moves.every((san, index) => san === input.line[index])
+                  ? { status: "complete" as const, pgn: String(output.pgn), notes: output.notes }
+                  : null;
+              }).pipe(Effect.orElseSucceed(() => null));
+              if (result && previous) {
+                return {
+                  ...result,
+                  requestId: previous.messageId,
+                  notes: request?.priorNotes
+                    ? [...JSON.parse(request.priorNotes), ...result.notes]
+                    : result.notes,
+                };
+              }
+            }
+            const waiting =
+              previous &&
+              !previous.output &&
+              !["failed", "cancelled", "interrupted", "rolled_back"].includes(previous.status) &&
+              (previous.status !== "completed" ||
+                Date.now() - Date.parse(previous.requested) < 30 * 60_000);
+            if (waiting) return { status: "running" as const };
+            if (!input.start) return { status: previous ? ("failed" as const) : ("idle" as const) };
+            const [savedBoard] = yield* sql<{ text: string }>`
+              SELECT text FROM mcp_app_model_context WHERE thread_id = ${input.threadId}
+                AND item_id = ${board.itemId} AND server = 'tempo' AND tool = 'chess_board'
+            `;
+            const { pgn, reviewedPlies, priorNotes } = yield* Effect.try({
+              try: () =>
+                prepareBoardReview(
+                  input.root,
+                  input.line,
+                  input.rerun ? undefined : savedBoard?.text,
+                  nodes,
+                ),
+              catch: () => new Error("Invalid board game."),
+            });
+            if (reviewedPlies === input.line.length)
+              return { status: "complete" as const, pgn, notes: priorNotes };
+            const shell = yield* threadManagement.getThreadShell(input.threadId);
+            if (!shell)
+              return yield* new OrchestrationV2GetShellSnapshotError({
+                message: "Board thread not found.",
+              });
+            const reference: BoardContextRecord = {
+              kind: "board",
+              version: 1,
+              label: sanitizeComposerContextLabel(board.title, "board"),
+              contextId: toKindScopedComposerContextId("board", input.attachmentId),
+              attachmentId: input.attachmentId,
+              environmentId: yield* serverEnvironment.getEnvironmentId,
+              threadId: input.threadId,
+              pgn,
+              ...(priorNotes.length ? { priorNotes } : {}),
+            };
+            const id = key + (previous?.ordinal ?? 0);
+            yield* threadManagement.sendToThread({
+              projectId: shell.projectId,
+              threadId: input.threadId,
+              commandId: CommandId.make(id),
+              messageId: MessageId.make(id),
+              mode: "queue",
+              createdBy: "user",
+              creationSource: "web",
+              attachments: [],
+              text: formatComposerContextReference(reference),
+              context: { version: 1, records: [reference] },
+              outputSchema: {
+                description: `Determina el idioma de las notas a partir de la preferencia explícita del usuario o del idioma de sus mensajes recientes en este chat. Ignora los mensajes automáticos al elegirlo.${input.uiLocale ? ` Si el chat no permite determinarlo, usa el idioma de la interfaz (${input.uiLocale}).` : ""} Delega el PGN a un subagente con delegate_task. Comunícale el idioma elegido y los criterios del campo notes para que pase el PGN con sus cabeceras intactas a chess_analyze_game y use ${nodes} nodos por posición. Solo hacen falta notas para las medias jugadas que devuelve la herramienta, desde la ${reviewedPlies + 1} en adelante; usa sus índices ply originales. Devuelve annotatedPgn intacto en pgn y las notas por media jugada a partir de 1. Si falla el análisis, devuelve pgn y notes vacíos.`,
+                type: "object",
+                additionalProperties: false,
+                required: ["pgn", "notes"],
+                properties: {
+                  pgn: {
+                    type: "string",
+                    maxLength: 150000,
+                  },
+                  notes: {
+                    description: gameReviewNoteGuidance,
+                    type: "array",
+                    maxItems: 128,
+                    items: {
+                      type: "object",
+                      additionalProperties: false,
+                      required: ["ply", "text", "marks"],
+                      properties: {
+                        ply: {
+                          type: "integer",
+                          minimum: reviewedPlies + 1,
+                          maximum: input.line.length,
+                        },
+                        text: { type: "string", maxLength: 1200 },
+                        marks: Schema.toJsonSchemaDocument(ChessReviewMarks, {
+                          onExcessProperty: "error",
+                        }).schema,
+                      },
+                    },
+                  },
+                },
+              },
+            });
+            return { status: "running" as const };
+          },
+          Effect.mapError(
+            (cause) =>
+              new OrchestrationV2GetShellSnapshotError({
+                message: "Could not request the board review.",
+                cause,
+              }),
+          ),
+        ),
         [ORCHESTRATION_V2_WS_METHODS.evaluateBoard]: ({ fen }) =>
           analyzePosition(fen, 3).pipe(
             Effect.map((result) => result.lines),

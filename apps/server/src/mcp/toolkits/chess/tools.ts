@@ -3,7 +3,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Tool, Toolkit } from "effect/ai";
 import * as McpToolAccess from "../../McpToolAccess.ts";
-import { analyzePosition } from "./leela.ts";
+import { analyzeGame, analyzePosition } from "./leela.ts";
+import { gameReviewNoteGuidance } from "./gameReviewNotes.ts";
 import { recentGames } from "./games.ts";
 
 const Cursor = Schema.Struct({
@@ -44,9 +45,49 @@ const AnalyzePosition = Tool.make("chess_analyze_position", {
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false);
 
-export const ChessToolkit = Toolkit.make(RecentGames, AnalyzePosition);
+const GameScore = Schema.NullOr(
+  Schema.Union([
+    Schema.Struct({ cp: Schema.Int }),
+    Schema.Struct({ mate: Schema.Int, winner: Schema.optionalKey(Schema.String) }),
+  ]),
+);
+
+const AnalyzeGame = Tool.make("chess_analyze_game", {
+  description: `Analiza el PGN con Leela Chess Zero. Si incluye TempoReviewedPlies, conserva esa cabecera al invocar la herramienta: devuelve solo las jugadas pendientes con su índice absoluto y la evaluación inicial del tramo nuevo. annotatedPgn conserva la partida completa. Para cada media jugada devuelve la jugada realizada (SAN), la mejor opción previa (UCI), su continuación y la evaluación posterior desde la perspectiva de las blancas, en centipeones o mate. Un valor null indica que falta la evaluación. ${gameReviewNoteGuidance} Al crear un tablero con html_render, conserva annotatedPgn en chessBoard.pgn y pasa las notas en chessBoard.notes. Por defecto se usan 200 nodos por posición.`,
+  parameters: Schema.Struct({
+    pgn: Schema.String.check(Schema.isMaxLength(256 * 1024)),
+    nodes: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 100, maximum: 1600 }))),
+  }),
+  success: Schema.Struct({
+    annotatedPgn: Schema.String,
+    nodes: Schema.Int,
+    initial: GameScore,
+    moves: Schema.Array(
+      Schema.Struct({
+        ply: Schema.Int,
+        played: Schema.String,
+        best: Schema.NullOr(Schema.String),
+        continuation: Schema.NullOr(Schema.String),
+        after: GameScore,
+      }),
+    ),
+  }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+})
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false);
+
+export const ChessToolkit = Toolkit.make(RecentGames, AnalyzePosition, AnalyzeGame);
 
 export const layer = McpToolAccess.toLayer(ChessToolkit, {
+  chess_analyze_game: McpToolAccess.reads(({ pgn, nodes }) =>
+    analyzeGame(pgn, nodes).pipe(
+      Effect.mapError(
+        (message) => new OrchestratorMcpFailure({ code: "provider_unavailable", message }),
+      ),
+    ),
+  ),
   chess_analyze_position: McpToolAccess.reads(({ fen }) =>
     analyzePosition(fen).pipe(
       Effect.mapError(

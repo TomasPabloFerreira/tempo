@@ -25,6 +25,7 @@ const RPC_AGGREGATES = {
   [ORCHESTRATION_V2_WS_METHODS.searchThreadStream]: "orchestration",
   [ORCHESTRATION_V2_WS_METHODS.getArchivedShellSnapshot]: "orchestration",
   [ORCHESTRATION_V2_WS_METHODS.getThreadFamily]: "orchestration",
+  [ORCHESTRATION_V2_WS_METHODS.reviewBoard]: "orchestration",
   [ORCHESTRATION_V2_WS_METHODS.evaluateBoard]: "orchestration",
   [ORCHESTRATION_V2_WS_METHODS.getBoardState]: "orchestration",
   [ORCHESTRATION_V2_WS_METHODS.saveBoardState]: "orchestration",
