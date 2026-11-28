@@ -2,7 +2,7 @@ import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/co
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { chessBoardPage, injectHtmlRenderBootstrap } from "@t3tools/shared/htmlRender";
-import { useGT } from "gt-react";
+import { useGT, useLocale } from "gt-react";
 import { useRef, useState } from "react";
 
 import { boardEditsKey, BoardEdits, pendingBoardWrite, queueBoardWrite } from "../chat/boardEdits";
@@ -12,10 +12,18 @@ import {
   dispatchLocalStorageChange,
 } from "../../hooks/useLocalStorage";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { getBoardState, orchestrationEnvironment, saveBoardState } from "../../state/orchestration";
+import { useServerConfigs } from "../../state/entities";
+import {
+  evaluateBoard,
+  reviewBoard,
+  getBoardState,
+  orchestrationEnvironment,
+  saveBoardState,
+} from "../../state/orchestration";
 import { useEnvironmentQueryRefresh } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useSidebar } from "../ui/sidebar";
 import { HtmlRenderDocument } from "./BrowserDocumentFrame";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
 
@@ -26,12 +34,17 @@ export function ChessBoardDocument(props: {
   threadRef: ScopedThreadRef;
 }) {
   const gt = useGT();
+  const uiLocale = useLocale();
+  const { isMobile, setOpen, setOpenMobile } = useSidebar();
   const { src, attachmentId, threadRef } = props;
   const { environmentId, threadId } = threadRef;
   const threadKey = scopedThreadKey(threadRef);
   const legacyKey = boardEditsKey(environmentId, attachmentId);
   const canSave = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const readState = useStableCallback(useAtomCommand(getBoardState));
+  const requestReview = useAtomCommand(reviewBoard, { reportFailure: false });
+  const evaluate = useAtomCommand(evaluateBoard, { reportFailure: false });
+  const leelaInstalled = useServerConfigs().get(environmentId)?.leelaInstalled;
   const writeState = useAtomCommand(saveBoardState, { reportFailure: false });
   const { refresh } = useEnvironmentQueryRefresh(
     orchestrationEnvironment.boards({ environmentId, input: {} }),
@@ -70,6 +83,8 @@ export function ChessBoardDocument(props: {
 
   const mountPreview = useStableCallback((container: HTMLDivElement | null) => {
     if (!container) return;
+    if (isMobile) setOpenMobile(false);
+    else setOpen(false);
     const controller = new AbortController();
     let objectUrl: string | undefined;
     async function read(url: string) {
@@ -144,6 +159,34 @@ export function ChessBoardDocument(props: {
             src={preview.url}
             title={props.title}
             threadRef={threadRef}
+            boardReplay={preview.url !== src}
+            onBoardEvaluate={
+              preview.url === src
+                ? undefined
+                : async (fen, signal) => {
+                    if (leelaInstalled === false) return "missing";
+                    const result = await evaluate({ environmentId, input: { fen } }, { signal });
+                    return result._tag === "Success" ? result.value : "unavailable";
+                  }
+            }
+            onBoardReview={
+              preview.url === src || !canSave
+                ? undefined
+                : async (input) => {
+                    if (input.start) await pendingBoardWrite(threadKey);
+                    const result = await requestReview({
+                      environmentId,
+                      input: {
+                        ...input,
+                        threadId,
+                        attachmentId,
+                        ...(input.start ? { uiLocale } : {}),
+                      },
+                    });
+                    if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+                    return result.value;
+                  }
+            }
             onBoardSave={preview.url !== src && canSave ? save : undefined}
             className="min-h-0 w-full flex-1"
           />

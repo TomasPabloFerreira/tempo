@@ -393,6 +393,10 @@ function formatComposerContextProviderPayload(record: KnownComposerContextRecord
       return `path: ${record.path}`;
     case "skill":
       return `name: ${record.name}`;
+    case "board":
+      return [`board: ${record.label}`, `attachmentId: ${record.attachmentId}`, record.pgn].join(
+        "\n",
+      );
     case "thread":
       return [
         `title: ${record.title}`,

@@ -1,3 +1,4 @@
+import { LeelaRecommendation } from "./LeelaRecommendation";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { T, useGT } from "gt-react";
 import { MessageSquareDashedIcon, PlusIcon } from "lucide-react";
@@ -54,6 +55,9 @@ export function NoProjectsHero() {
                   </Button>
                 )}
               </div>
+              <LeelaRecommendation
+                environmentId={scratchTargetEnvironmentId ?? primaryEnvironmentId}
+              />
             </EmptyHeader>
           </div>
         </Empty>
