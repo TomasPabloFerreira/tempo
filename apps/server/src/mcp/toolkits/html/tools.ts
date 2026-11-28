@@ -1,5 +1,5 @@
 import { gameReviewNoteGuidance } from "../chess/gameReviewNotes.ts";
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { ChessReviewMarks, OrchestratorMcpFailure } from "@t3tools/contracts";
 import {
   HTML_RENDER_COLUMN_WIDTH,
   HTML_RENDER_LAYOUT_GUIDE,
@@ -26,6 +26,7 @@ const ChessBoard = Schema.Struct({
     Schema.Array(
       Schema.Struct({
         ply: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 4096 })),
+        marks: Schema.optionalKey(ChessReviewMarks),
         text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1200)),
       }),
     )

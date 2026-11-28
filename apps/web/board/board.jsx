@@ -1,10 +1,21 @@
+import { drawReviewMarks } from "./reviewMarks.js";
+import { evaluationTimeline } from "./evaluationTimeline.js";
 import { Chess, DEFAULT_POSITION, validateFen } from "chess.js";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
 import { Chessboard, ChessboardProvider, SparePiece } from "react-chessboard";
 
+import {
+  noteReferences,
+  renderNote,
+  replayLesson,
+  lessonArrows,
+  highlightReference,
+} from "./noteReferences.js";
+
 const el = (id) => document.getElementById(id);
+const renderTimeline = evaluationTimeline((ply) => jump(ply, false, false));
 const boardRoot = createRoot(el("board"));
 const pieceName = { k: "king", q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn" };
 let game = new Chess(),
@@ -21,6 +32,11 @@ let players = "",
 
 let userPlies = [];
 let review;
+let replaying = false;
+let previewNote = null;
+let replayReference = null;
+let replayTimer;
+const replayEnd = () => Math.min(line.length, (review?.entries.length ?? 1) - 1);
 let initialized = false;
 let playback = null;
 
@@ -54,14 +70,27 @@ function stopPlayback() {
   playback = null;
 }
 
-function jump(n, autoplay = false) {
+function jump(n, autoplay = false, advanceUnannotated = true) {
+  clearTimeout(replayTimer);
+  replayReference = null;
+  el("replayDetails").open = false;
   if (!autoplay || n === line.length) stopPlayback();
+  if (replaying && (n < 1 || n > replayEnd())) replaying = false;
   game = new Chess(root);
   for (const move of line.slice(0, n)) game.move(move);
   index = n;
   selected = null;
   render();
-  saveBoard();
+  if (
+    advanceUnannotated &&
+    replaying &&
+    n < replayEnd() &&
+    !noteReferences(review.entries[n]?.note ?? "").text
+  ) {
+    replayTimer = setTimeout(() => {
+      if (replaying && index === n) jump(n + 1);
+    }, 520);
+  } else saveBoard();
 }
 function readReview(imported, history, notes) {
   const headers = imported.getHeaders();
@@ -76,7 +105,7 @@ function readReview(imported, history, notes) {
       const comment = comments.get(fen) ?? "";
       const evaluation = /\[%eval\s+(#?)([+-]?\d+(?:\.\d+)?)(?:,\d+)?\]/.exec(comment);
       return {
-        note: comment.replace(/\[%[^\]]*\]/g, "").trim(),
+        note: comment.replace(/\[%(?!cal\b|csl\b)[^\]]*\]/gi, "").trim(),
         score: evaluation
           ? {
               kind: evaluation[1] ? "mate" : "cp",
@@ -85,16 +114,20 @@ function readReview(imported, history, notes) {
           : null,
       };
     });
-    for (const { ply, text } of notes) {
-      if (ply >= 1 && entries[ply])
-        entries[ply].note = [entries[ply].note, text.trim()].filter(Boolean).join("\n\n");
+    for (const { ply, text, marks } of notes) {
+      const entry = entries[ply];
+      if (ply < 1 || !entry) continue;
+      entry.note = [text.trim(), entry.note].filter(Boolean).join("\n\n");
+      if (Array.isArray(marks)) entry.marks = [...(entry.marks ?? []), ...marks];
     }
-    if (reviewedGame || entries.some((entry) => entry.note)) return { entries, reviewedGame };
+    if (reviewedGame || entries.some((entry) => entry.note))
+      return { entries, reviewedGame, nodes: Number(headers.TempoAnalysisNodes) || 200 };
   }
 }
 function importGame(pgn, notes = []) {
   const imported = new Chess();
   imported.loadPgn(pgn);
+  replaying = false;
   const headers = imported.getHeaders();
   root = headers.FEN || DEFAULT_POSITION;
   const history = imported.history({ verbose: true });
@@ -110,6 +143,7 @@ function importGame(pgn, notes = []) {
   jump(line.length);
 }
 async function pick(square) {
+  if (replaying) return;
   stopPlayback();
   el("notice").textContent = "";
   if (editing) {
@@ -142,6 +176,7 @@ async function pick(square) {
 }
 function playMove(san) {
   stopPlayback();
+  replaying = false;
   game.move(san);
   if (line[index] !== san) {
     line.splice(index, line.length - index, san);
@@ -325,6 +360,7 @@ function updateEvaluation() {
 }
 
 function render() {
+  previewNote = null;
   updateEvaluation();
   renderBoard();
   renderControls();
@@ -349,8 +385,26 @@ function renderBoard() {
       };
     }
   }
-  const highlightedArrow = hoveredArrow ?? focusedArrow;
-  const arrows = el("showVariants").checked ? variantArrows : [];
+  const lesson = replaying
+    ? replayLesson(review.entries[index]?.note ?? "", review.entries[index]?.marks)
+    : null;
+  const annotation = lesson ?? previewNote;
+  let arrows = !replaying && el("showVariants").checked ? variantArrows : [];
+  if (annotation?.groups) {
+    arrows = drawReviewMarks(squareStyles, annotation.groups, replayReference);
+  } else if (annotation) {
+    const teaching =
+      lesson && !replayReference ? lessonArrows(game, previous, lesson, line[index]) : [];
+    if (lesson) arrows = teaching;
+    const parts = lesson?.summary.parts ?? annotation.parts;
+    const target =
+      replayReference ??
+      (teaching.length
+        ? null
+        : (annotation.square ?? parts.find((part) => typeof part !== "string")?.target));
+    highlightReference(squareStyles, target);
+  }
+  const highlightedArrow = !annotation && !replaying && (hoveredArrow ?? focusedArrow);
   const options = {
     id: "tempo-study",
     position: editing
@@ -373,7 +427,7 @@ function renderBoard() {
         ]
       : arrows,
     allowAutoScroll: false,
-    canDragPiece: ({ piece }) => editing || piece.pieceType[0] === game.turn(),
+    canDragPiece: ({ piece }) => !replaying && (editing || piece.pieceType[0] === game.turn()),
     onPieceDrag: ({ square }) => {
       if (editing || !square) return;
       stopPlayback();
@@ -431,31 +485,44 @@ function renderBoard() {
 }
 let reviewKey;
 let reviewTimer;
+let reviewSequence = 0;
+let pendingReviewKey;
+const isReviewed = () => review?.reviewedGame && review.entries.length === line.length + 1;
 let reviewStatus = "idle";
 function requestReview(start) {
   clearTimeout(reviewTimer);
   if (start) setReviewStatus("running");
-  window.parent.postMessage({ type: "tempo:board-review", root, line, start, key: reviewKey }, "*");
+  pendingReviewKey = JSON.stringify([reviewKey, ++reviewSequence]);
+  window.parent.postMessage(
+    {
+      type: "tempo:board-review",
+      root,
+      line,
+      start,
+      rerun: Boolean(isReviewed()),
+      nodes: Number(el("reviewNodes").value),
+      key: pendingReviewKey,
+    },
+    "*",
+  );
 }
 function setReviewStatus(status) {
   reviewStatus = status;
   const button = el("requestReview");
-  button.hidden = !reviewKey || status === "disabled";
+  el("reviewControls").hidden = replaying || !reviewKey || status === "disabled";
+  el("reviewNodes").disabled = status === "running";
   button.disabled = status === "running";
+  el("reviewError").hidden = status !== "failed" || el("reviewControls").hidden;
   button.textContent =
     status === "running"
       ? "Analyzing game…"
-      : status === "failed"
-        ? "Retry game analysis"
+      : status === "failed" || review?.reviewedGame
+        ? "Re-run game analysis"
         : "Run game analysis";
 }
 function syncReviewButton() {
   const key =
-    initialized &&
-    !editing &&
-    line.length &&
-    !(review?.reviewedGame && review.entries.length === line.length + 1) &&
-    window.parent !== window
+    initialized && !editing && line.length && window.parent !== window
       ? JSON.stringify([root, line])
       : null;
   if (key === reviewKey) return;
@@ -470,12 +537,16 @@ window.addEventListener("message", ({ source, data }) => {
     source !== window.parent ||
     data?.type !== "tempo:board-review-result" ||
     !reviewKey ||
-    data.key !== reviewKey
+    data.key !== pendingReviewKey
   )
     return;
   if (data.result.status === "idle" && reviewStatus === "running") return;
   clearTimeout(reviewTimer);
   if (data.result.status === "complete") {
+    if (isReviewed() && data.result.requestId && review.requestId === data.result.requestId) {
+      setReviewStatus("idle");
+      return;
+    }
     try {
       const imported = new Chess();
       imported.loadPgn(data.result.pgn);
@@ -488,17 +559,16 @@ window.addEventListener("message", ({ source, data }) => {
         throw Error();
       const updated = readReview(imported, history, data.result.notes ?? []);
       if (!updated?.reviewedGame) throw Error();
-      if (review)
+      if (review && !review.reviewedGame)
         for (const [i, entry] of updated.entries.entries()) {
-          if (review.reviewedGame && review.entries[i]) {
-            updated.entries[i] = review.entries[i];
-            continue;
-          }
           const prior = review.entries[i]?.note;
+          if (!entry.marks && review.entries[i]?.marks) entry.marks = review.entries[i].marks;
           if (prior && !entry.note.includes(prior))
             entry.note = [prior, entry.note].filter(Boolean).join("\n\n");
         }
+      updated.requestId = data.result.requestId;
       review = updated;
+      setReviewStatus("idle");
       evaluatedFen = undefined;
       render();
       saveBoard();
@@ -510,8 +580,94 @@ window.addEventListener("message", ({ source, data }) => {
     if (reviewStatus === "running") reviewTimer = setTimeout(() => requestReview(false), 4000);
   }
 });
+function exitReplay() {
+  clearTimeout(replayTimer);
+  replayReference = null;
+  replaying = false;
+  render();
+  el("replay").focus();
+}
+el("replay").onclick = () => {
+  if (replayEnd() < 1) return;
+  replaying = true;
+  jump(1);
+  el("replayNext").focus();
+};
+el("exitReplay").onclick = exitReplay;
+el("replayBack").onclick = () => {
+  let ply = index - 1;
+  while (ply > 0 && !noteReferences(review.entries[ply]?.note ?? "").text) ply--;
+  if (ply > 0) jump(ply);
+};
+el("replayNext").onclick = () => (index >= replayEnd() ? exitReplay() : jump(index + 1));
+window.addEventListener("message", ({ source, data }) => {
+  if (source !== window.parent) return;
+  if (data?.type === "tempo:replay-host") {
+    document.querySelector("main").toggleAttribute("data-replay-host", data.active === true);
+  } else if (replaying && data?.type === "tempo:replay-control") {
+    if (data.action === "exit") exitReplay();
+    else if (data.action === "back") el("replayBack").click();
+    else if (data.action === "next") el("replayNext").click();
+    else if (data.action === "reference") {
+      replayReference =
+        typeof data.target === "string" &&
+        /^(?:[a-h][1-8]|file-[a-h]|mark-\d{1,2})$/.test(data.target)
+          ? data.target
+          : null;
+      renderBoard();
+    }
+  }
+});
+let publishedReplay = false;
+document.addEventListener("keydown", (event) => {
+  if (replaying && event.key === "Escape") exitReplay();
+});
+
 function renderControls() {
   syncReviewButton();
+  setReviewStatus(reviewStatus);
+  el("replay").hidden = replaying || editing || replayEnd() < 1;
+  el("replayCard").hidden =
+    !replaying || (index < replayEnd() && !noteReferences(review?.entries[index]?.note ?? "").text);
+  document.querySelector("main").toggleAttribute("data-replay", replaying);
+  renderTimeline(editing ? null : review, line, index, root);
+  if (replaying) {
+    const whiteMoved = game.turn() === "b";
+    const moveNumber = game.moveNumber() - Number(!whiteMoved);
+    el("replayMove").textContent = moveNumber + (whiteMoved ? ". " : "... ") + line[index - 1];
+    const lesson = replayLesson(review.entries[index]?.note ?? "", review.entries[index]?.marks);
+    const focus = (target) => {
+      replayReference = target;
+      renderBoard();
+    };
+    renderNote(el("replayNote"), lesson.summary, focus);
+    el("replayDetails").hidden = !lesson.hasMore;
+    if (lesson.hasMore) renderNote(el("replayFullNote"), lesson, focus);
+    el("replayBack").disabled = !review.entries
+      .slice(1, index)
+      .some((entry) => noteReferences(entry.note).text);
+    el("replayNext").textContent = index >= replayEnd() ? "Done" : "Next";
+    if (window.parent !== window) {
+      publishedReplay = true;
+      window.parent.postMessage(
+        {
+          type: "tempo:replay-step",
+          step: {
+            move: el("replayMove").textContent,
+            ply: index,
+            total: replayEnd(),
+            summary: lesson.summary.text ? lesson.summary.parts : [],
+            details: lesson.hasMore ? lesson.parts : [],
+            canGoBack: !el("replayBack").disabled,
+          },
+        },
+        "*",
+      );
+    }
+  } else if (publishedReplay) {
+    publishedReplay = false;
+    window.parent.postMessage({ type: "tempo:replay-step", step: null }, "*");
+  }
   el("setupPane").hidden = !editing;
   el("turn").textContent = editing
     ? "Position setup"
@@ -561,7 +717,8 @@ function renderControls() {
         tip.id = "move-note-" + i;
         tip.className = "move-tooltip";
         tip.setAttribute("role", "tooltip");
-        tip.textContent = note;
+        const annotatedNote = noteReferences(note, review.entries[i + 1].marks);
+        renderNote(tip, annotatedNote);
         icon.setAttribute("aria-describedby", tip.id);
         const positionTip = () => {
           const anchor = icon.getBoundingClientRect();
@@ -575,7 +732,19 @@ function renderControls() {
               ? anchor.top - tip.offsetHeight - 4
               : anchor.bottom + 4) + "px";
         };
-        icon.onmouseenter = icon.onfocus = positionTip;
+        icon.onmouseenter = icon.onfocus = () => {
+          positionTip();
+          if (!replaying) {
+            previewNote = i + 1 === index ? annotatedNote : null;
+            renderBoard();
+          }
+        };
+        icon.onmouseleave = icon.onblur = () => {
+          if (previewNote === annotatedNote && !icon.matches(":hover, :focus")) {
+            previewNote = null;
+            renderBoard();
+          }
+        };
         cell.append(move, icon, tip);
         row.append(cell);
       } else row.append(move);

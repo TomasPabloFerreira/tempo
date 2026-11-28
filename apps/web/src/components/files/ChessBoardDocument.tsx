@@ -159,6 +159,7 @@ export function ChessBoardDocument(props: {
             src={preview.url}
             title={props.title}
             threadRef={threadRef}
+            boardReplay={preview.url !== src}
             onBoardEvaluate={
               preview.url === src
                 ? undefined

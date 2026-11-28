@@ -1,3 +1,4 @@
+import { ChessReviewMarks } from "./chessReview.ts";
 import { OrchestrationMessageContext } from "./composerContext.ts";
 import { withRecordIdTable } from "./orchestrationV2IdTable.ts";
 import * as DateTime from "effect/DateTime";
@@ -4809,6 +4810,8 @@ export const OrchestrationV2RpcSchemas = {
   },
   reviewBoard: {
     input: Schema.Struct({
+      rerun: Schema.optional(Schema.Boolean),
+      nodes: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 100, maximum: 1600 }))),
       uiLocale: Schema.optional(
         Schema.String.check(
           Schema.isPattern(/^[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{1,8})*$/),
@@ -4826,9 +4829,16 @@ export const OrchestrationV2RpcSchemas = {
     }),
     output: Schema.Struct({
       status: Schema.Literals(["idle", "running", "complete", "failed"]),
+      requestId: Schema.optionalKey(Schema.String),
       pgn: Schema.optionalKey(Schema.String),
       notes: Schema.optionalKey(
-        Schema.Array(Schema.Struct({ ply: Schema.Int, text: Schema.String })),
+        Schema.Array(
+          Schema.Struct({
+            ply: Schema.Int,
+            text: Schema.String,
+            marks: Schema.optionalKey(ChessReviewMarks),
+          }),
+        ),
       ),
     }),
   },
