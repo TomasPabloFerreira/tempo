@@ -95,7 +95,8 @@ function readReview(imported, history, notes) {
       if (ply >= 1 && entries[ply])
         entries[ply].note = [entries[ply].note, text.trim()].filter(Boolean).join("\n\n");
     }
-    if (reviewedGame || entries.some((entry) => entry.note)) return { entries, reviewedGame };
+    if (reviewedGame || entries.some((entry) => entry.note))
+      return { entries, reviewedGame, nodes: Number(headers.TempoAnalysisNodes) || 200 };
   }
 }
 function importGame(pgn, notes = []) {
@@ -443,31 +444,45 @@ function renderBoard() {
 }
 let reviewKey;
 let reviewTimer;
+let reviewSequence = 0;
+let pendingReviewKey;
+const isReviewed = () => review?.reviewedGame && review.entries.length === line.length + 1;
 let reviewStatus = "idle";
 function requestReview(start) {
   clearTimeout(reviewTimer);
   if (start) setReviewStatus("running");
-  window.parent.postMessage({ type: "tempo:board-review", root, line, start, key: reviewKey }, "*");
+  pendingReviewKey = JSON.stringify([reviewKey, ++reviewSequence]);
+  window.parent.postMessage(
+    {
+      type: "tempo:board-review",
+      root,
+      line,
+      start,
+      rerun: Boolean(isReviewed()),
+      nodes: Number(el("reviewNodes").value),
+      key: pendingReviewKey,
+    },
+    "*",
+  );
 }
 function setReviewStatus(status) {
   reviewStatus = status;
   const button = el("requestReview");
-  button.hidden = replaying || !reviewKey || status === "disabled";
+  el("reviewControls").hidden = replaying || !reviewKey || status === "disabled";
+  el("reviewNodes").disabled = status === "running";
   button.disabled = status === "running";
   button.textContent =
     status === "running"
       ? "Analyzing game…"
       : status === "failed"
         ? "Retry game analysis"
-        : "Run game analysis";
+        : isReviewed()
+          ? "Re-run game analysis"
+          : "Run game analysis";
 }
 function syncReviewButton() {
   const key =
-    initialized &&
-    !editing &&
-    line.length &&
-    !(review?.reviewedGame && review.entries.length === line.length + 1) &&
-    window.parent !== window
+    initialized && !editing && line.length && window.parent !== window
       ? JSON.stringify([root, line])
       : null;
   if (key === reviewKey) return;
@@ -482,12 +497,16 @@ window.addEventListener("message", ({ source, data }) => {
     source !== window.parent ||
     data?.type !== "tempo:board-review-result" ||
     !reviewKey ||
-    data.key !== reviewKey
+    data.key !== pendingReviewKey
   )
     return;
   if (data.result.status === "idle" && reviewStatus === "running") return;
   clearTimeout(reviewTimer);
   if (data.result.status === "complete") {
+    if (isReviewed() && data.result.requestId && review.requestId === data.result.requestId) {
+      setReviewStatus("idle");
+      return;
+    }
     try {
       const imported = new Chess();
       imported.loadPgn(data.result.pgn);
@@ -500,17 +519,15 @@ window.addEventListener("message", ({ source, data }) => {
         throw Error();
       const updated = readReview(imported, history, data.result.notes ?? []);
       if (!updated?.reviewedGame) throw Error();
-      if (review)
+      if (review && !review.reviewedGame)
         for (const [i, entry] of updated.entries.entries()) {
-          if (review.reviewedGame && review.entries[i]) {
-            updated.entries[i] = review.entries[i];
-            continue;
-          }
           const prior = review.entries[i]?.note;
           if (prior && !entry.note.includes(prior))
             entry.note = [prior, entry.note].filter(Boolean).join("\n\n");
         }
+      updated.requestId = data.result.requestId;
       review = updated;
+      setReviewStatus("idle");
       evaluatedFen = undefined;
       render();
       saveBoard();

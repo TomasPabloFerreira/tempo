@@ -320,6 +320,8 @@ export function HtmlRenderDocument(props: {
         root: string;
         line: string[];
         start: boolean;
+        rerun: boolean;
+        nodes: number;
       }) => Promise<typeof OrchestrationV2RpcSchemas.reviewBoard.output.Type>)
     | undefined;
   readonly onBoardSave?: ((seed: string, visiblePly: number) => void) | undefined;
@@ -429,11 +431,15 @@ export function HtmlRenderDocument(props: {
   const pendingEvaluation = useRef<AbortController | null>(null);
   const onFrameMessage = useEffectEvent((frame: HTMLIFrameElement, event: MessageEvent) => {
     if (event.data?.type === "tempo:board-review") {
-      const { root, line, start, key } = event.data;
+      const { root, line, start, key, rerun = false, nodes = 200 } = event.data;
       if (
         typeof root !== "string" ||
         !Array.isArray(line) ||
         line.length > 1024 ||
+        typeof rerun !== "boolean" ||
+        !Number.isInteger(nodes) ||
+        nodes < 100 ||
+        nodes > 1600 ||
         typeof start !== "boolean"
       )
         return;
@@ -451,7 +457,7 @@ export function HtmlRenderDocument(props: {
         return;
       }
       void props
-        .onBoardReview({ root, line, start })
+        .onBoardReview({ root, line, start, rerun, nodes })
         .then(reply, () => reply({ status: "failed" }));
       return;
     }

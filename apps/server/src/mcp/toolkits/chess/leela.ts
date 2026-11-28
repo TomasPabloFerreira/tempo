@@ -151,7 +151,11 @@ export const analyzeGame = Effect.fn("chess.analyzeGame")(function* (pgn: string
   const moves = game.history({ verbose: true });
   if (!moves.length || moves.length > 1024)
     return yield* Effect.fail("Expected a game with 1 to 1024 plies.");
-  const reviewedPlies = Number(game.getHeaders().TempoReviewedPlies ?? 0);
+  const headers = game.getHeaders();
+  const searchNodes = Number(headers.TempoRequestedNodes ?? nodes);
+  if (!Number.isInteger(searchNodes) || searchNodes < 100 || searchNodes > 1600)
+    return yield* Effect.fail("Invalid TempoRequestedNodes header.");
+  const reviewedPlies = Number(headers.TempoReviewedPlies ?? 0);
   if (!Number.isInteger(reviewedPlies) || reviewedPlies < 0 || reviewedPlies > moves.length)
     return yield* Effect.fail("Invalid TempoReviewedPlies header.");
   const root = moves[0]!.before;
@@ -167,7 +171,7 @@ export const analyzeGame = Effect.fn("chess.analyzeGame")(function* (pgn: string
       ? { cp: 0 }
       : null;
   if (!terminal && reviewedPlies < moves.length) positions.push({ fen: game.fen(), command });
-  const results = positions.length ? yield* searchPositions(positions, nodes, 1) : [];
+  const results = positions.length ? yield* searchPositions(positions, searchNodes, 1) : [];
   const scores = results.map((result, i) => {
     const match = /\bscore (cp|mate) (-?\d+)/.exec(result.analysis ?? "");
     if (!match) return null;
@@ -176,8 +180,10 @@ export const analyzeGame = Effect.fn("chess.analyzeGame")(function* (pgn: string
   });
   const review = new Chess(root);
   for (const [key, value] of Object.entries(game.getHeaders()))
-    if (value && key !== "TempoReviewedPlies") review.setHeader(key, value);
+    if (value && key !== "TempoReviewedPlies" && key !== "TempoRequestedNodes")
+      review.setHeader(key, value);
   review.setHeader("TempoAnalysis", "Leela");
+  review.setHeader("TempoAnalysisNodes", String(searchNodes));
   const comments = new Map(game.getComments().map(({ fen, comment }) => [fen, comment]));
   function annotate(score: { cp?: number; mate?: number } | null) {
     const original = (comments.get(review.fen()) ?? "").replace(/\[%eval[^\]]*\]/g, "").trim();
@@ -203,7 +209,7 @@ export const analyzeGame = Effect.fn("chess.analyzeGame")(function* (pgn: string
   }
   return {
     annotatedPgn: review.pgn(),
-    nodes,
+    nodes: searchNodes,
     initial: scores[0] ?? null,
     moves: moves.slice(reviewedPlies).map((move, i) => ({
       ply: reviewedPlies + i + 1,
