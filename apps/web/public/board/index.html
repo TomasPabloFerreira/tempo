@@ -26,6 +26,23 @@
           </div>
           <div id="board" role="group" aria-label="Board"></div>
         </div>
+        <section id="replayCard" aria-label="Analysis replay" hidden>
+          <header>
+            <strong id="replayMove" aria-live="polite"></strong>
+            <button type="button" id="exitReplay" aria-label="Exit replay" title="Exit replay">
+              ×
+            </button>
+          </header>
+          <p id="replayNote" aria-live="polite"></p>
+          <details id="replayDetails" hidden>
+            <summary>Full note</summary>
+            <p id="replayFullNote"></p>
+          </details>
+          <div class="replay-actions">
+            <button type="button" id="replayBack">Previous</button>
+            <button type="button" id="replayNext">Next</button>
+          </div>
+        </section>
       </div>
       <section class="controls" aria-label="Board controls">
         <section class="engine-panel" aria-label="Leela analysis">
@@ -59,18 +76,36 @@
           </details>
         </header>
         <div id="moves" aria-label="Moves"></div>
-        <section id="replayCard" aria-label="Analysis replay" hidden>
-          <header>
-            <strong id="replayMove" aria-live="polite"></strong>
-            <button type="button" id="exitReplay" aria-label="Exit replay" title="Exit replay">
-              ×
-            </button>
-          </header>
-          <p id="replayNote" aria-live="polite"></p>
-          <div class="replay-actions">
-            <button type="button" id="replayBack">Previous</button>
-            <button type="button" id="replayNext">Next</button>
-          </div>
+        <section id="evaluationHistory" aria-label="Game evaluation history" hidden>
+          <header><strong>Evaluation</strong><span id="timelineValue"></span></header>
+          <svg
+            id="evalTimeline"
+            viewBox="0 0 320 60"
+            preserveAspectRatio="none"
+            role="slider"
+            tabindex="0"
+            aria-label="Game position"
+            aria-valuemin="0"
+            aria-valuemax="1"
+            aria-valuenow="0"
+          >
+            <path id="timelineBlack" fill="#363a3c"></path>
+            <path id="timelineWhite" fill="#eeefec"></path>
+            <path d="M0 30H320" stroke="#85898a" stroke-dasharray="3 3"></path>
+            <path
+              id="timelineCurve"
+              fill="none"
+              stroke="#85898a"
+              vector-effect="non-scaling-stroke"
+            ></path>
+            <path
+              id="timelineCursor"
+              fill="none"
+              stroke="#e9a72e"
+              stroke-width="3"
+              vector-effect="non-scaling-stroke"
+            ></path>
+          </svg>
         </section>
         <div class="status"><span id="turn"></span><span id="position"></span></div>
         <nav aria-label="Move navigation">

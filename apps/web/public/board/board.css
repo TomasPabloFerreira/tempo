@@ -532,13 +532,78 @@ textarea {
 #replayNext:hover {
   background: color-mix(in srgb, var(--board-primary) 90%, var(--board-ink));
 }
-#replayCard:not([hidden]) ~ nav,
-#replayCard:not([hidden]) ~ .status {
+main[data-replay] .controls > nav,
+main[data-replay] .status {
   display: none;
 }
-mark.board-reference {
-  padding-inline: 0.15em;
-  border-radius: 0.22em;
-  color: #152024;
-  box-decoration-break: clone;
+.board-reference {
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.18em;
+}
+button.board-reference:is(:hover, :focus-visible) {
+  background: rgb(233 167 46 / 42%);
+}
+#replayDetails {
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+#replayFullNote {
+  max-height: 17vh;
+  overflow-y: auto;
+  white-space: pre-wrap;
+}
+#replayNext {
+  flex: 1;
+}
+main[data-replay] .engine-panel {
+  display: none;
+}
+
+.board-area {
+  position: relative;
+}
+#replayCard {
+  position: absolute;
+  z-index: 6;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  width: min(290px, calc(100% - 42px));
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  text-align: start;
+  box-shadow: 0 4px 18px #0004;
+}
+#replayCard.at-bottom {
+  inset-block-start: auto;
+  inset-block-end: 0;
+}
+#evaluationHistory {
+  margin-top: auto;
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
+}
+#evaluationHistory header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+#timelineValue {
+  font-variant-numeric: tabular-nums;
+}
+#evalTimeline {
+  display: block;
+  width: 100%;
+  height: clamp(34px, 7vh, 65px);
+  border-radius: 3px;
+  outline-offset: 1px;
+  background: var(--hover);
+  cursor: crosshair;
+  touch-action: none;
 }
